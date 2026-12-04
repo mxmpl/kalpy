@@ -1,0 +1,2 @@
+# Kaldi cannot parse ARPA files with CRLF line endings
+*.arpa text eol=lf
