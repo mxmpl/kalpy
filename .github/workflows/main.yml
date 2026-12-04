@@ -48,6 +48,8 @@ jobs:
             label: osx-64
           - os: macos-latest
             label: osx-arm64
+          - os: windows-latest
+            label: win-64
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -106,6 +108,18 @@ jobs:
         if: steps.deps.outputs.cache-hit == 'true'
         run: echo "CIBW_BEFORE_ALL=" >> "$GITHUB_ENV" # Skip the before-all step in cibuildwheel
         shell: bash
+
+      # The dependency build uses Ninja, so it needs MSVC and the Ninja bundled
+      # with Visual Studio on PATH (kalpy itself uses the Visual Studio generator)
+      - name: Set up MSVC
+        if: runner.os == 'Windows' && steps.deps.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          echo PATH=%PATH%>> "%GITHUB_ENV%"
+          echo INCLUDE=%INCLUDE%>> "%GITHUB_ENV%"
+          echo LIB=%LIB%>> "%GITHUB_ENV%"
+          echo LIBPATH=%LIBPATH%>> "%GITHUB_ENV%"
 
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.3.5
