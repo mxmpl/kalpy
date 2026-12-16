@@ -252,3 +252,128 @@ def test_lpc():
     coeffs = FloatVector(3)
     feat.ComputeLifterCoeffs(22, coeffs)
     assert coeffs.numpy() == pytest.approx(1 + 11 * np.sin(np.pi * np.arange(3) / 22))
+
+
+@pytest.mark.parametrize("snip_edges", [True, False])
+@pytest.mark.parametrize("num_samples", [0, 1, 399, 400, 401, 1000, 16000])
+def test_num_frames(snip_edges, num_samples):
+    opts = frame_options(snip_edges=snip_edges)
+    num_frames = feat.NumFrames(num_samples, opts)
+    assert num_frames == feat.NumFrames(num_samples, opts, flush=True)
+    if snip_edges:
+        assert num_frames == (0 if num_samples < 400 else 1 + (num_samples - 400) // 160)
+    else:
+        assert num_frames == (num_samples + 80) // 160
+
+    # without flush, only the frames ending within the signal are kept
+    complete = [f for f in range(num_frames) if feat.FirstSampleOfFrame(f, opts) + 400 <= num_samples]
+    assert feat.NumFrames(num_samples, opts, flush=False) == len(complete)
+
+
+def test_window_function():
+    window = feat.FeatureWindowFunction(frame_options(window_type="sine")).window.numpy()
+    assert window.shape == (400,)
+    assert window[0] == pytest.approx(0, abs=1e-6)
+    assert window.max() == pytest.approx(1, abs=1e-4)
+
+    i = np.arange(400)
+    hamming = feat.FeatureWindowFunction(frame_options(window_type="hamming")).window.numpy()
+    assert hamming == pytest.approx(0.54 - 0.46 * np.cos(2 * np.pi * i / 399), abs=1e-6)
+
+    with pytest.raises(RuntimeError, match="Invalid window type"):
+        feat.FeatureWindowFunction(frame_options(window_type="spam"))
+    with pytest.raises(ValueError, match="must be strictly positive"):
+        feat.FeatureWindowFunction(frame_options(frame_length_ms=0))
+
+    # like Kaldi, a single-sample window is NaN
+    opts = frame_options(samp_freq=1000, frame_length_ms=1)
+    assert np.isnan(feat.FeatureWindowFunction(opts).window.numpy()).all()
+
+
+def test_dither_preemphasize():
+    vector = FloatVector(np.arange(1, 6))
+    feat.Preemphasize(vector, 0.5)
+    assert vector.numpy() == pytest.approx([0.5, 1.5, 2, 2.5, 3])
+
+    feat.Preemphasize(vector, 0)
+    feat.Dither(vector, 0)
+    assert vector.numpy() == pytest.approx([0.5, 1.5, 2, 2.5, 3])
+
+    with pytest.raises(ValueError, match="preemph_coeff must be in"):
+        feat.Preemphasize(vector, 1.5)
+
+    feat.Dither(vector, 1.0)
+    assert not np.allclose(vector.numpy(), [0.5, 1.5, 2, 2.5, 3])
+
+
+def test_process_window():
+    opts = frame_options(samp_freq=1000, frame_length_ms=4, preemph_coeff=0, window_type="rectangular")
+    window_function = feat.FeatureWindowFunction(opts)
+
+    window = FloatVector([1, 2, 3, 6])
+    log_energy = feat.process_window(opts, window_function, window)
+    assert window.numpy() == pytest.approx([-2, -1, 0, 3])  # DC offset removed
+    assert log_energy == pytest.approx(np.log(14))
+
+    with pytest.raises(ValueError, match="expected 4"):
+        feat.process_window(opts, window_function, FloatVector([1, 2]))
+    opts.preemph_coeff = 2
+    with pytest.raises(ValueError, match="preemph_coeff must be in"):
+        feat.process_window(opts, window_function, window)
+
+
+def test_extract_window():
+    opts = frame_options(
+        samp_freq=1000, frame_length_ms=4, frame_shift_ms=2, preemph_coeff=0, remove_dc_offset=False
+    )
+    opts.window_type = "rectangular"
+    window_function = feat.FeatureWindowFunction(opts)
+    wave = FloatVector(np.arange(10))
+
+    window, log_energy = feat.extract_window(0, wave, 1, opts, window_function)
+    assert window.numpy() == pytest.approx([2, 3, 4, 5])
+    assert log_energy == pytest.approx(np.log(4 + 9 + 16 + 25))
+
+    with pytest.raises(ValueError, match="out of the signal"):
+        feat.extract_window(0, wave, 4, opts, window_function)
+    with pytest.raises(ValueError, match="must not be empty"):
+        feat.extract_window(0, FloatVector(), 0, opts, window_function)
+
+    # reflection around the edges, with zero padding
+    opts.snip_edges = False
+    opts.frame_length_ms = 5
+    with pytest.raises(ValueError, match="expected 5"):
+        feat.extract_window(0, wave, 0, opts, window_function)
+    window_function = feat.FeatureWindowFunction(opts)
+    # frame 0 starts at sample 2 // 2 - 5 // 2 = -1
+    window, _ = feat.extract_window(0, wave, 0, opts, window_function)
+    assert window.numpy() == pytest.approx([0, 0, 1, 2, 3, 0, 0, 0])
+    # frame 4 (the last one) starts at sample 4 * 2 + 1 - 2 = 7
+    window, _ = feat.extract_window(0, wave, 4, opts, window_function)
+    assert window.numpy() == pytest.approx([7, 8, 9, 9, 8, 0, 0, 0])
+
+    # repeated reflections on a signal shorter than the frame
+    window, _ = feat.extract_window(0, FloatVector([0, 1]), 0, opts, window_function)
+    assert window.numpy()[:5] == pytest.approx([0, 0, 1, 1, 0])
+
+    with pytest.raises(ValueError, match="out of the signal"):
+        feat.extract_window(4, wave, 0, opts, window_function)
+
+
+@pytest.mark.parametrize("raw_energy", [True, False])
+def test_extract_window_energy(wave, raw_energy):
+    # the energy Kaldi's MFCC computes, from the raw or the processed frame
+    opts = feat.MfccOptions()
+    opts.frame_opts.dither = 0
+    opts.use_energy = True
+    opts.raw_energy = raw_energy
+    expected = feat.Mfcc(opts).compute(wave).numpy()[:, 0]
+
+    frame_opts = opts.frame_opts
+    window_function = feat.FeatureWindowFunction(frame_opts)
+    for f in range(feat.NumFrames(wave.Dim(), frame_opts)):
+        window, log_energy = feat.extract_window(0, wave, f, frame_opts, window_function)
+        if not raw_energy:
+            frame = window.numpy().astype(np.float64)
+            log_energy = np.log(np.dot(frame, frame))
+        assert log_energy == pytest.approx(expected[f], rel=1e-5)

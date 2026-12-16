@@ -8,6 +8,7 @@
 #include "feat/pitch-functions.h"
 #include "feat/feature-fbank.h"
 #include "feat/mel-computations.h"
+#include "feat/feature-window.h"
 #include "feat/online-feature.h"
 #include "feat/wave-reader.h"
 #include "feat/signal.h"
@@ -797,6 +798,105 @@ void feat_mel_computations(py::module& m) {
         py::arg("n"), py::arg("lpc"));
 }
 
+// Kaldi asserts (and aborts) on these, raise ValueError instead.
+void check_preemph_coeff(BaseFloat preemph_coeff) {
+  if (preemph_coeff != 0.0 && !(preemph_coeff >= 0.0 && preemph_coeff <= 1.0))
+    throw py::value_error("preemph_coeff must be in [0, 1] but is " +
+                          std::to_string(preemph_coeff));
+}
+
+void check_window(const FrameExtractionOptions &opts,
+                  const FeatureWindowFunction &window_function) {
+  check_preemph_coeff(opts.preemph_coeff);
+  if (window_function.window.Dim() != opts.WindowSize())
+    throw py::value_error("window_function has " + std::to_string(window_function.window.Dim()) +
+                          " samples, expected " + std::to_string(opts.WindowSize()));
+}
+
+void feat_feature_window(py::module& m) {
+  py::class_<FeatureWindowFunction>(m, "FeatureWindowFunction",
+      "The window function (povey, hamming, ...) applied to each frame, in "
+      "its window attribute.")
+      .def(py::init<>())
+      .def(py::init([](const FrameExtractionOptions &opts) {
+             if (opts.WindowSize() <= 0)
+               throw py::value_error("window size must be strictly positive but is " +
+                                     std::to_string(opts.WindowSize()));
+             return new FeatureWindowFunction(opts);
+           }),
+           py::arg("opts"))
+      .def(py::init<const FeatureWindowFunction &>(), py::arg("other"))
+      .def_readwrite("window", &FeatureWindowFunction::window);
+
+  m.def("NumFrames", &NumFrames,
+        "The number of frames in a signal of num_samples samples. For offline "
+        "feature extraction, flush is true.",
+        py::arg("num_samples"), py::arg("opts"), py::arg("flush") = true);
+
+  m.def("FirstSampleOfFrame", &FirstSampleOfFrame,
+        "The index of the first sample of a frame, negative for the first "
+        "frames when snip_edges is false.",
+        py::arg("frame"), py::arg("opts"));
+
+  m.def("Dither", &Dither,
+        "Adds Gaussian noise of scale dither_value to waveform, in place.",
+        py::arg("waveform"), py::arg("dither_value"));
+
+  m.def("Preemphasize",
+        [](VectorBase<BaseFloat> *waveform, BaseFloat preemph_coeff) {
+          check_preemph_coeff(preemph_coeff);
+          Preemphasize(waveform, preemph_coeff);
+        },
+        "Applies a first-order preemphasis filter to waveform, in place.",
+        py::arg("waveform"), py::arg("preemph_coeff"));
+
+  m.def("process_window",
+        [](const FrameExtractionOptions &opts,
+           const FeatureWindowFunction &window_function,
+           VectorBase<BaseFloat> *window) {
+          check_window(opts, window_function);
+          if (window->Dim() != opts.WindowSize())
+            throw py::value_error("window has " + std::to_string(window->Dim()) +
+                                  " samples, expected " + std::to_string(opts.WindowSize()));
+          BaseFloat log_energy_pre_window;
+          ProcessWindow(opts, window_function, window, &log_energy_pre_window);
+          return log_energy_pre_window;
+        },
+        "Dithers, removes the DC offset, preemphasizes and windows a frame of "
+        "WindowSize() samples, in place (ProcessWindow). Returns the "
+        "log-energy of the frame after dithering and DC offset removal, but "
+        "before preemphasis and windowing.",
+        py::arg("opts"), py::arg("window_function"), py::arg("window"));
+
+  m.def("extract_window",
+        [](int64 sample_offset, const VectorBase<BaseFloat> &wave, int32 f,
+           const FrameExtractionOptions &opts,
+           const FeatureWindowFunction &window_function) {
+          check_window(opts, window_function);
+          if (sample_offset < 0 || wave.Dim() == 0)
+            throw py::value_error("sample_offset must be >= 0 and wave must not be empty");
+          int64 num_samples = sample_offset + wave.Dim(),
+              start_sample = FirstSampleOfFrame(f, opts),
+              end_sample = start_sample + opts.WindowSize();
+          bool in_signal = opts.snip_edges
+              ? start_sample >= sample_offset && end_sample <= num_samples
+              : sample_offset == 0 || start_sample >= sample_offset;
+          if (!in_signal)
+            throw py::value_error("frame " + std::to_string(f) + " is out of the signal");
+          Vector<BaseFloat> window;
+          BaseFloat log_energy_pre_window;
+          ExtractWindow(sample_offset, wave, f, opts, window_function, &window,
+                        &log_energy_pre_window);
+          return py::make_tuple(window, log_energy_pre_window);
+        },
+        "Extracts the frame f of wave (reflected around the signal edges when "
+        "needed), processes it like process_window and zero-pads it to "
+        "PaddedWindowSize() samples (ExtractWindow). Returns a tuple (window, "
+        "log_energy_pre_window).",
+        py::arg("sample_offset"), py::arg("wave"), py::arg("f"), py::arg("opts"),
+        py::arg("window_function"));
+}
+
 template <class Feature>
 void online_base_feature(py::module& m, const std::string& feat_type) {
   py::class_<OnlineGenericBaseFeature<Feature>, OnlineBaseFeature>(m, feat_type.c_str())
@@ -1142,6 +1242,7 @@ void init_feat(py::module &_m) {
   feat_feat_functions(m);
   feat_signal(m);
   feat_mel_computations(m);
+  feat_feature_window(m);
 
     m.def("select_voiced_frames",
         [](
