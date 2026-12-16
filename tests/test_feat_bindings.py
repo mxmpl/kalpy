@@ -142,3 +142,113 @@ def test_spectrogram_computer(wave):
     assert spectrogram.Dim() == 512
     spectrogram.ComputeFeatures(wave, 16000, 1.0, output)
     assert output.numpy().shape == (98, 512)
+
+
+def test_mel_banks():
+    frame_opts = frame_options()
+    opts = feat.MelBanksOptions(23)
+    opts.low_freq = 20
+    banks = feat.MelBanks(opts, frame_opts, 1.0)
+    assert banks.NumBins() == 23
+    centers = banks.GetCenterFreqs().numpy()
+    assert np.all(np.diff(centers) > 0)
+    assert len(banks.GetBins()) == 23
+    assert feat.MelBanks(banks).NumBins() == 23
+
+    assert feat.MelBanks.MelScale(1000.0) == pytest.approx(1127 * np.log(1 + 1000 / 700))
+    assert feat.MelBanks.InverseMelScale(feat.MelBanks.MelScale(1000.0)) == pytest.approx(1000.0)
+
+    warped = feat.MelBanks(opts, frame_opts, 0.9).GetCenterFreqs().numpy()
+    assert not np.allclose(warped, centers)
+    assert feat.MelBanks.VtlnWarpFreq(100, 7500, 20, 8000, 0.9, 10000) == 10000
+    assert feat.MelBanks.VtlnWarpFreq(100, 7500, 20, 8000, 0.9, 1000) == pytest.approx(1000 / 0.9)
+    with pytest.raises(ValueError, match="cutoffs"):
+        feat.MelBanks.VtlnWarpFreq(10, 7500, 20, 8000, 0.9, 1000)
+    with pytest.raises(ValueError, match="cutoffs"):
+        feat.MelBanks.VtlnWarpMelFreq(100, 9000, 20, 8000, 0.9, 1000)
+
+    with pytest.raises(ValueError, match="dimension"):
+        banks.Compute(FloatVector(257), FloatVector(3))
+    with pytest.raises(ValueError, match="too small"):
+        banks.Compute(FloatVector(10), FloatVector(23))
+
+    # htk mode floors the energies at 1
+    opts.htk_mode = True
+    out = FloatVector(23)
+    feat.MelBanks(opts, frame_opts, 1.0).Compute(FloatVector(257), out)
+    assert np.all(out.numpy() == 1)
+    opts.htk_mode = False
+
+    with pytest.raises(RuntimeError, match="at least 3 mel bins"):
+        feat.MelBanks(feat.MelBanksOptions(2), frame_opts, 1.0)
+    with pytest.raises(ValueError, match="num_bins too large"):
+        feat.MelBanks(feat.MelBanksOptions(200), frame_opts, 1.0)
+    with pytest.raises(ValueError, match="padded window size"):
+        feat.MelBanks(opts, frame_options(samp_freq=1000, frame_length_ms=5, round_to_power_of_two=False), 1.0)
+
+    opts.high_freq = 9000
+    with pytest.raises(RuntimeError, match="low-freq"):
+        feat.MelBanks(opts, frame_opts, 1.0)
+    opts.high_freq = 0
+
+    opts.vtln_low = 10
+    with pytest.raises(RuntimeError, match="vtln-low"):
+        feat.MelBanks(opts, frame_opts, 0.9)
+
+
+def test_mel_banks_fbank(wave):
+    # the spectrogram projected on the mel banks gives Kaldi's filterbanks
+    spectrogram_opts = feat.SpectrogramOptions()
+    spectrogram_opts.frame_opts.dither = 0
+    spectrogram = feat.Spectrogram(spectrogram_opts).compute(wave).numpy()
+
+    fbank_opts = feat.FbankOptions()
+    fbank_opts.frame_opts.dither = 0
+    fbank = feat.Fbank(fbank_opts).compute(wave).numpy()
+
+    banks = feat.MelBanks(fbank_opts.mel_opts, fbank_opts.frame_opts, 1.0)
+    out = FloatVector(banks.NumBins())
+    for frame, expected in zip(np.exp(spectrogram), fbank, strict=True):
+        frame[0] = 0  # the energy, the DC bin has no weight in any mel bank
+        banks.Compute(FloatVector(frame), out)
+        assert np.log(out.numpy()) == pytest.approx(expected, rel=1e-4, abs=1e-4)
+
+
+def test_equal_loudness():
+    banks = feat.MelBanks(feat.MelBanksOptions(23), frame_options(), 1.0)
+    weights = FloatVector()
+    feat.GetEqualLoudnessVector(banks, weights)
+    fsq = banks.GetCenterFreqs().numpy().astype(np.float64) ** 2
+    fsub = fsq / (fsq + 1.6e5)
+    assert weights.numpy() == pytest.approx(fsub * fsub * (fsq + 1.44e6) / (fsq + 9.61e6), rel=1e-5)
+
+
+def test_lpc():
+    # an AR(2) process x[n] = 1.3 x[n-1] - 0.6 x[n-2] + e[n]
+    rng = np.random.default_rng(0)
+    noise = rng.standard_normal(100000)
+    signal = np.zeros_like(noise)
+    for n in range(2, len(signal)):
+        signal[n] = 1.3 * signal[n - 1] - 0.6 * signal[n - 2] + noise[n]
+    autocorr = [np.dot(signal[: len(signal) - k], signal[k:]) / len(signal) for k in range(3)]
+
+    lpc = FloatVector(2)
+    residual_log_energy = feat.ComputeLpc(FloatVector(autocorr), lpc)
+    # Kaldi's sign convention: A(z) = 1 + sum_k lpc[k] z^-(k+1)
+    assert lpc.numpy() == pytest.approx([-1.3, 0.6], abs=0.02)
+    assert residual_log_energy == pytest.approx(0, abs=0.02)  # log of the unit noise variance
+
+    with pytest.raises(ValueError, match="expected 2"):
+        feat.ComputeLpc(FloatVector(autocorr), FloatVector(3))
+    with pytest.raises(ValueError, match="empty"):
+        feat.ComputeLpc(FloatVector(), FloatVector())
+
+    # the cepstrum of 1 / (1 - a z^-1) is c_n = a^n / n
+    cepstrum = feat.lpc2cepstrum(5, FloatVector([-0.5, 0, 0, 0, 0])).numpy()
+    assert cepstrum == pytest.approx([0.5**n / n for n in range(1, 6)])
+    with pytest.raises(ValueError, match="at least"):
+        feat.lpc2cepstrum(5, FloatVector(3))
+
+    coeffs = FloatVector(3)
+    feat.ComputeLifterCoeffs(22, coeffs)
+    assert coeffs.numpy() == pytest.approx(1 + 11 * np.sin(np.pi * np.arange(3) / 22))

@@ -7,6 +7,7 @@
 #include "feat/feature-plp.h"
 #include "feat/pitch-functions.h"
 #include "feat/feature-fbank.h"
+#include "feat/mel-computations.h"
 #include "feat/online-feature.h"
 #include "feat/wave-reader.h"
 #include "feat/signal.h"
@@ -621,6 +622,181 @@ void feat_pitch_functions(py::module& m){
         py::arg("process_opts"));
 }
 
+// Raises ValueError where the MelBanks constructor would fail an assertion,
+// which aborts the process. Cases where it raises KaldiFatalError itself are
+// left to it.
+void check_mel_banks(const MelBanksOptions &opts,
+                     const FrameExtractionOptions &frame_opts,
+                     BaseFloat vtln_warp_factor) {
+  int32 num_bins = opts.num_bins;
+  if (num_bins < 3) return;
+  BaseFloat sample_freq = frame_opts.samp_freq;
+  int32 window_length_padded = frame_opts.PaddedWindowSize();
+  if (window_length_padded <= 0 || window_length_padded % 2 != 0)
+    throw py::value_error("MelBanks needs an even and positive padded window size, got " +
+                          std::to_string(window_length_padded));
+  int32 num_fft_bins = window_length_padded / 2;
+  BaseFloat nyquist = 0.5 * sample_freq;
+
+  BaseFloat low_freq = opts.low_freq, high_freq;
+  if (opts.high_freq > 0.0)
+    high_freq = opts.high_freq;
+  else
+    high_freq = nyquist + opts.high_freq;
+  if (low_freq < 0.0 || low_freq >= nyquist
+      || high_freq <= 0.0 || high_freq > nyquist
+      || high_freq <= low_freq)
+    return;
+
+  BaseFloat vtln_low = opts.vtln_low, vtln_high = opts.vtln_high;
+  if (vtln_high < 0.0) vtln_high += nyquist;
+  if (vtln_warp_factor != 1.0 &&
+      (vtln_low < 0.0 || vtln_low <= low_freq
+       || vtln_low >= high_freq
+       || vtln_high <= 0.0 || vtln_high >= high_freq
+       || vtln_high <= vtln_low))
+    return;
+
+  BaseFloat fft_bin_width = sample_freq / window_length_padded;
+  BaseFloat mel_low_freq = MelBanks::MelScale(low_freq);
+  BaseFloat mel_high_freq = MelBanks::MelScale(high_freq);
+  BaseFloat mel_freq_delta = (mel_high_freq - mel_low_freq) / (num_bins + 1);
+  for (int32 bin = 0; bin < num_bins; bin++) {
+    BaseFloat left_mel = mel_low_freq + bin * mel_freq_delta,
+        right_mel = mel_low_freq + (bin + 2) * mel_freq_delta;
+    if (vtln_warp_factor != 1.0) {
+      left_mel = MelBanks::VtlnWarpMelFreq(vtln_low, vtln_high, low_freq, high_freq,
+                                           vtln_warp_factor, left_mel);
+      right_mel = MelBanks::VtlnWarpMelFreq(vtln_low, vtln_high, low_freq, high_freq,
+                                            vtln_warp_factor, right_mel);
+    }
+    bool empty = true;
+    for (int32 i = 0; i < num_fft_bins && empty; i++) {
+      BaseFloat mel = MelBanks::MelScale(fft_bin_width * i);
+      empty = !(mel > left_mel && mel < right_mel);
+    }
+    if (empty)
+      throw py::value_error("Mel bin " + std::to_string(bin) +
+                            " is empty, you may have set num_bins too large");
+  }
+}
+
+// VtlnWarpFreq asserts on cutoffs outside of [low_freq, high_freq].
+void check_vtln_warp_freq(BaseFloat vtln_low_cutoff, BaseFloat vtln_high_cutoff,
+                          BaseFloat low_freq, BaseFloat high_freq,
+                          BaseFloat vtln_warp_factor, BaseFloat freq) {
+  if (freq < low_freq || freq > high_freq) return;
+  BaseFloat one = 1.0;
+  BaseFloat l = vtln_low_cutoff * std::max(one, vtln_warp_factor);
+  BaseFloat h = vtln_high_cutoff * std::min(one, vtln_warp_factor);
+  if (!(vtln_low_cutoff > low_freq && vtln_high_cutoff < high_freq &&
+        l > low_freq && h < high_freq))
+    throw py::value_error("VTLN cutoffs must be within ]low_freq, high_freq[, "
+                          "be sure to set vtln_low higher than low_freq and "
+                          "vtln_high lower than high_freq");
+}
+
+void feat_mel_computations(py::module& m) {
+  py::class_<MelBanks>(m, "MelBanks")
+      .def(py::init([](const MelBanksOptions &opts,
+                       const FrameExtractionOptions &frame_opts,
+                       BaseFloat vtln_warp_factor) {
+             check_mel_banks(opts, frame_opts, vtln_warp_factor);
+             return new MelBanks(opts, frame_opts, vtln_warp_factor);
+           }),
+           py::arg("opts"), py::arg("frame_opts"), py::arg("vtln_warp_factor"))
+      .def(py::init<const MelBanks &>(), py::arg("other"))
+      .def_static("MelScale", &MelBanks::MelScale, py::arg("freq"))
+      .def_static("InverseMelScale", &MelBanks::InverseMelScale, py::arg("mel_freq"))
+      .def_static("VtlnWarpFreq",
+                  [](BaseFloat vtln_low_cutoff, BaseFloat vtln_high_cutoff,
+                     BaseFloat low_freq, BaseFloat high_freq,
+                     BaseFloat vtln_warp_factor, BaseFloat freq) {
+                    check_vtln_warp_freq(vtln_low_cutoff, vtln_high_cutoff, low_freq,
+                                         high_freq, vtln_warp_factor, freq);
+                    return MelBanks::VtlnWarpFreq(vtln_low_cutoff, vtln_high_cutoff, low_freq,
+                                                  high_freq, vtln_warp_factor, freq);
+                  },
+                  "Piecewise-linear VTLN warping of a frequency.",
+                  py::arg("vtln_low_cutoff"), py::arg("vtln_high_cutoff"),
+                  py::arg("low_freq"), py::arg("high_freq"),
+                  py::arg("vtln_warp_factor"), py::arg("freq"))
+      .def_static("VtlnWarpMelFreq",
+                  [](BaseFloat vtln_low_cutoff, BaseFloat vtln_high_cutoff,
+                     BaseFloat low_freq, BaseFloat high_freq,
+                     BaseFloat vtln_warp_factor, BaseFloat mel_freq) {
+                    check_vtln_warp_freq(vtln_low_cutoff, vtln_high_cutoff, low_freq,
+                                         high_freq, vtln_warp_factor,
+                                         MelBanks::InverseMelScale(mel_freq));
+                    return MelBanks::VtlnWarpMelFreq(vtln_low_cutoff, vtln_high_cutoff, low_freq,
+                                                     high_freq, vtln_warp_factor, mel_freq);
+                  },
+                  py::arg("vtln_low_cutoff"), py::arg("vtln_high_cutoff"),
+                  py::arg("low_freq"), py::arg("high_freq"),
+                  py::arg("vtln_warp_factor"), py::arg("mel_freq"))
+      .def("Compute",
+           [](const MelBanks &banks, const VectorBase<BaseFloat> &power_spectrum,
+              VectorBase<BaseFloat> *mel_energies_out) {
+             if (mel_energies_out->Dim() != banks.NumBins())
+               throw py::value_error("mel_energies_out has dimension " +
+                                     std::to_string(mel_energies_out->Dim()) + ", expected " +
+                                     std::to_string(banks.NumBins()));
+             for (const auto &bin : banks.GetBins())
+               if (bin.first + bin.second.Dim() > power_spectrum.Dim())
+                 throw py::value_error("power_spectrum has dimension " +
+                                       std::to_string(power_spectrum.Dim()) +
+                                       ", too small for the mel banks");
+             py::gil_scoped_release release;
+             banks.Compute(power_spectrum, mel_energies_out);
+           },
+           "Compute the mel energies (not log energies) from the power spectrum "
+           "(not log), into mel_energies_out, of dimension NumBins().",
+           py::arg("power_spectrum"), py::arg("mel_energies_out"))
+      .def("NumBins", &MelBanks::NumBins)
+      .def("GetCenterFreqs", &MelBanks::GetCenterFreqs,
+           "The center frequency of each bin.",
+           py::return_value_policy::copy)
+      .def("GetBins", &MelBanks::GetBins,
+           "For each bin, a tuple of its first nonzero FFT bin and its weights.",
+           py::return_value_policy::copy);
+
+  m.def("GetEqualLoudnessVector", &GetEqualLoudnessVector,
+        "Fills ans, resized, with the equal-loudness weight of each mel bin.",
+        py::arg("mel_banks"), py::arg("ans"));
+
+  m.def("ComputeLifterCoeffs", &ComputeLifterCoeffs,
+        "Fills coeffs with cepstral liftering coefficients.",
+        py::arg("Q"), py::arg("coeffs"));
+
+  m.def("ComputeLpc",
+        [](const VectorBase<BaseFloat> &autocorr_in, Vector<BaseFloat> *lpc_out) {
+          if (autocorr_in.Dim() < 1)
+            throw py::value_error("autocorr_in must not be empty");
+          if (lpc_out->Dim() != autocorr_in.Dim() - 1)
+            throw py::value_error("lpc_out has dimension " + std::to_string(lpc_out->Dim()) +
+                                  ", expected " + std::to_string(autocorr_in.Dim() - 1));
+          py::gil_scoped_release release;
+          return ComputeLpc(autocorr_in, lpc_out);
+        },
+        "Computes the LPC coefficients from the autocorrelation coefficients "
+        "with Durbin's recursion, into lpc_out (one dimension less than "
+        "autocorr_in). Returns the log energy of the residual.",
+        py::arg("autocorr_in"), py::arg("lpc_out"));
+
+  m.def("lpc2cepstrum",
+        [](int32 n, const VectorBase<BaseFloat> &lpc) {
+          if (n < 0 || lpc.Dim() < n)
+            throw py::value_error("lpc has dimension " + std::to_string(lpc.Dim()) +
+                                  ", needs at least n = " + std::to_string(n));
+          Vector<BaseFloat> cepst(n);
+          Lpc2Cepstrum(n, lpc.Data(), cepst.Data());
+          return cepst;
+        },
+        "Converts n LPC coefficients into n cepstral coefficients, returned "
+        "as a vector (Lpc2Cepstrum).",
+        py::arg("n"), py::arg("lpc"));
+}
+
 template <class Feature>
 void online_base_feature(py::module& m, const std::string& feat_type) {
   py::class_<OnlineGenericBaseFeature<Feature>, OnlineBaseFeature>(m, feat_type.c_str())
@@ -965,6 +1141,7 @@ void init_feat(py::module &_m) {
   feat_pitch_functions(m);
   feat_feat_functions(m);
   feat_signal(m);
+  feat_mel_computations(m);
 
     m.def("select_voiced_frames",
         [](
