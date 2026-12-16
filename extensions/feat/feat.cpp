@@ -24,28 +24,30 @@ void offline_feature(py::module& m, const std::string& feat_type) {
       py::call_guard<py::gil_scoped_release>())
       .def("compute", [](
             const OfflineFeatureTpl<Feature>& v,
-            py::array_t<float> x
+            py::array_t<float> x,
+            float vtln_warp
             ) -> Matrix<float> {
           py::gil_scoped_release gil_release;
         auto r = x.unchecked<1>();
         auto vector = Vector<float>(r.shape(0));
-        float vtln_warp = 1.0;
         Matrix<float> features;
         for (py::size_t i = 0; i < r.shape(0); i++)
           vector(i) = r(i);
         v.Compute(vector, vtln_warp, &features);
         return features;
-      })
+      },
+      py::arg("wave"), py::arg("vtln_warp") = 1.0f)
       .def("compute", [](
             const OfflineFeatureTpl<Feature>& v,
-            const Vector<float> &vector
+            const Vector<float> &vector,
+            float vtln_warp
             ) -> Matrix<float> {
           py::gil_scoped_release gil_release;
-        float vtln_warp = 1.0;
         Matrix<float> features;
         v.Compute(vector, vtln_warp, &features);
         return features;
-      })
+      },
+      py::arg("wave"), py::arg("vtln_warp") = 1.0f)
       .def("Dim", &OfflineFeatureTpl<Feature>::Dim);
 }
 
@@ -642,6 +644,13 @@ void init_feat(py::module &_m) {
       .def_readwrite("allow_downsample", &FrameExtractionOptions::allow_downsample)
       .def_readwrite("allow_upsample", &FrameExtractionOptions::allow_upsample)
       .def_readwrite("max_feature_vectors", &FrameExtractionOptions::max_feature_vectors)
+      .def("WindowShift", &FrameExtractionOptions::WindowShift,
+           "The frame shift, in samples.")
+      .def("WindowSize", &FrameExtractionOptions::WindowSize,
+           "The frame length, in samples.")
+      .def("PaddedWindowSize", &FrameExtractionOptions::PaddedWindowSize,
+           "The frame length in samples, rounded up to a power of two if "
+           "round_to_power_of_two is true.")
       .def(py::pickle(
         [](const FrameExtractionOptions &p) { // __getstate__
             /* Return a tuple that fully encodes the state of the object */
@@ -687,7 +696,7 @@ void init_feat(py::module &_m) {
     ));
 
   py::class_<MelBanksOptions>(m, "MelBanksOptions")
-      .def(py::init<const int&>())
+      .def(py::init<const int&>(), py::arg("num_bins") = 25)
       .def_readwrite("num_bins", &MelBanksOptions::num_bins)
       .def_readwrite("low_freq", &MelBanksOptions::low_freq)
       .def_readwrite("high_freq", &MelBanksOptions::high_freq)
@@ -796,9 +805,38 @@ void init_feat(py::module &_m) {
       .def_readwrite("use_power", &FbankOptions::use_power)
       .def_readwrite("htk_compat", &FbankOptions::htk_compat);
 
+  py::class_<SpectrogramOptions>(m, "SpectrogramOptions")
+      .def(py::init<>())
+      .def_readwrite("frame_opts", &SpectrogramOptions::frame_opts)
+      .def_readwrite("energy_floor", &SpectrogramOptions::energy_floor)
+      .def_readwrite("raw_energy", &SpectrogramOptions::raw_energy,
+                     "If true, compute energy before preemphasis and windowing")
+      .def_readwrite("return_raw_fft", &SpectrogramOptions::return_raw_fft,
+                     "If true, return the raw FFT spectrum")
+      .def(py::pickle(
+        [](const SpectrogramOptions &p) { // __getstate__
+            return py::make_tuple(
+                p.frame_opts,
+                p.energy_floor,
+                p.raw_energy,
+                p.return_raw_fft);
+        },
+        [](py::tuple t) { // __setstate__
+            if (t.size() != 4)
+                throw std::runtime_error("Invalid state!");
+            SpectrogramOptions opts;
+            opts.frame_opts = t[0].cast<FrameExtractionOptions>();
+            opts.energy_floor = t[1].cast<BaseFloat>();
+            opts.raw_energy = t[2].cast<bool>();
+            opts.return_raw_fft = t[3].cast<bool>();
+            return opts;
+        }
+    ));
+
   offline_feature<MfccComputer>(m, "Mfcc");
   offline_feature<PlpComputer>(m, "Plp");
   offline_feature<FbankComputer>(m, "Fbank");
+  offline_feature<SpectrogramComputer>(m, "Spectrogram");
 
   py::class_<OnlineFeatureInterface>(m, "OnlineFeatureInterface",
       "OnlineFeatureInterface is an interface for online feature processing."

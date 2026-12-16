@@ -1024,6 +1024,34 @@ void pybind_lvtln(py::module &m) {
           .def("GetTransform", &PyClass::GetTransform,
                py::arg("i"),
                py::arg("transform"))
+          .def("compute_transform",
+               [](PyClass &lvtln, const FmllrDiagGmmAccs &accs,
+                  std::string norm_type, BaseFloat logdet_scale) {
+                 // Dim() reads the first class: check that there is one
+                 if (lvtln.NumClasses() == 0 || lvtln.Dim() == 0)
+                   throw py::value_error("LinearVtln is not initialized");
+                 int32 dim = lvtln.Dim();
+                 if (accs.Dim() != dim)
+                   throw py::value_error("accs have dimension " + std::to_string(accs.Dim()) +
+                                         ", expected " + std::to_string(dim));
+                 Matrix<BaseFloat> Ws(dim, dim + 1);
+                 int32 class_idx = -1;
+                 BaseFloat logdet_out = 0.0, objf_impr = 0.0, count = 0.0;
+                 {
+                   py::gil_scoped_release release;
+                   lvtln.ComputeTransform(accs, norm_type, logdet_scale, &Ws,
+                                          &class_idx, &logdet_out, &objf_impr, &count);
+                 }
+                 return py::make_tuple(Ws, class_idx, logdet_out, objf_impr, count);
+               },
+               "Compute the transform for the speaker. Returns a tuple (Ws, "
+               "class_idx, logdet_out, objf_impr, count): the transform, of "
+               "dimension [dim, dim + 1], the class it was chosen from, the "
+               "log-determinant of the class' transform, the objective-function "
+               "improvement versus no transform, and the count of frames in accs.",
+               py::arg("accs"),
+               py::arg("norm_type"),
+               py::arg("logdet_scale"))
           .def("ComputeTransform", &PyClass::ComputeTransform,
                "Compute the transform for the speaker.",
                py::arg("accs"),

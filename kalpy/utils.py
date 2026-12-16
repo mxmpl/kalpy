@@ -42,9 +42,16 @@ def write_kaldi_object(obj, path, binary=True):
     ko.Close()
 
 
-def read_kaldi_object(obj_type, path, binary=True):
+def read_kaldi_object(obj_type, path, binary=None):
+    """Read an object of type ``obj_type`` from the Kaldi file at ``path``
+
+    The format, binary or text, is detected from the file header: the
+    ``binary`` argument is ignored and only kept for compatibility.
+    """
     ki = Input()
-    ki.Open(str(path), True)
+    opened, binary = ki.Open(str(path), True)
+    if not opened:
+        raise OSError(f"Cannot open {path} for reading")
     obj = obj_type()
     obj.Read(ki.Stream(), binary)
     ki.Close()
