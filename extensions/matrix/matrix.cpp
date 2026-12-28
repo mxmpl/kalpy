@@ -9,6 +9,38 @@
 
 using namespace kaldi;
 
+namespace {
+
+// A numpy array of any dtype and memory layout, converted on the way in.
+template <typename Real>
+using NumpyArray = py::array_t<Real, py::array::c_style | py::array::forcecast>;
+
+// Owning copy of a 2-dimensional array.
+template <typename Real>
+Matrix<Real>* matrix_from_numpy(const NumpyArray<Real> &array) {
+  auto r = array.template unchecked<2>();
+  auto *M = new Matrix<Real>(r.shape(0), r.shape(1), kUndefined);
+  for (py::ssize_t i = 0; i < r.shape(0); i++) {
+    Real *row = M->RowData(i);
+    for (py::ssize_t j = 0; j < r.shape(1); j++)
+      row[j] = r(i, j);
+  }
+  return M;
+}
+
+// Owning copy of a 1-dimensional array.
+template <typename Real>
+Vector<Real>* vector_from_numpy(const NumpyArray<Real> &array) {
+  auto r = array.template unchecked<1>();
+  auto *v = new Vector<Real>(r.shape(0), kUndefined);
+  Real *data = v->Data();
+  for (py::ssize_t i = 0; i < r.shape(0); i++)
+    data[i] = r(i);
+  return v;
+}
+
+}  // namespace
+
 void pybind_compressed_matrix(py::module& m) {
   py::enum_<CompressionMethod>(
       m, "CompressionMethod", py::arithmetic(),
@@ -147,6 +179,8 @@ void pybind_kaldi_matrix(py::module& m) {
              sizeof(float)});  // stride for each index (in chars)
       })
       .def(py::init<>())
+      .def(py::init(&matrix_from_numpy<float>), py::arg("array"),
+           "Owning copy of a 2-dimensional array, of any dtype and memory layout.")
       .def(py::init<const MatrixIndexT, const MatrixIndexT, MatrixResizeType,
                     MatrixStrideType>(),
            py::arg("row"), py::arg("col"), py::arg("resize_type") = kSetZero,
@@ -172,9 +206,6 @@ void pybind_kaldi_matrix(py::module& m) {
         Matrix<float> &M,
         py::array_t<float> array
       ){
-        py::buffer_info info = array.request();
-        int32 ndim = array.ndim();
-        KALDI_ASSERT(ndim == 2);
         auto r = array.unchecked<2>(); // x must have ndim = 2; can be non-writeable
         int32 num_rows = array.shape(0);
         int32 num_cols = array.shape(1);
@@ -247,7 +278,8 @@ void pybind_kaldi_matrix(py::module& m) {
         return new SubMatrix<float>(reinterpret_cast<float*>(info.ptr),
                                     info.shape[0], info.shape[1],
                                     info.strides[0] / sizeof(float));
-      }));
+      }),
+      py::keep_alive<1, 2>());
 
   py::class_<MatrixBase<double>,
              std::unique_ptr<MatrixBase<double>, py::nodelete>>(
@@ -327,6 +359,8 @@ void pybind_kaldi_matrix(py::module& m) {
              sizeof(double)});  // stride for each index (in chars)
       })
       .def(py::init<>())
+      .def(py::init(&matrix_from_numpy<double>), py::arg("array"),
+           "Owning copy of a 2-dimensional array, of any dtype and memory layout.")
       .def(py::init<const MatrixIndexT, const MatrixIndexT, MatrixResizeType,
                     MatrixStrideType>(),
            py::arg("row"), py::arg("col"), py::arg("resize_type") = kSetZero,
@@ -352,9 +386,6 @@ void pybind_kaldi_matrix(py::module& m) {
         Matrix<double> &M,
         py::array_t<double> array
       ){
-        py::buffer_info info = array.request();
-        int32 ndim = array.ndim();
-        KALDI_ASSERT(ndim == 2);
         auto r = array.unchecked<2>(); // x must have ndim = 2; can be non-writeable
         int32 num_rows = array.shape(0);
         int32 num_cols = array.shape(1);
@@ -409,7 +440,8 @@ void pybind_kaldi_matrix(py::module& m) {
         return new SubMatrix<double>(reinterpret_cast<double*>(info.ptr),
                                     info.shape[0], info.shape[1],
                                     info.strides[0] / sizeof(double));
-      }));
+      }),
+      py::keep_alive<1, 2>());
 
   /*py::class_<Matrix<double>, std::unique_ptr<Matrix<double>, py::nodelete>>(
       m, "DoubleMatrix",
@@ -757,6 +789,8 @@ void pybind_kaldi_vector(py::module& m) {
                                {sizeof(float)});  // strides (in chars)
       })
       .def(py::init<>())
+      .def(py::init(&vector_from_numpy<float>), py::arg("array"),
+           "Owning copy of a 1-dimensional array, of any dtype and memory layout.")
       .def(py::init<const MatrixIndexT, MatrixResizeType>(), py::arg("size"),
            py::arg("resize_type") = kSetZero)
       .def(py::init<const VectorBase<float>&>(), py::arg("v"),
@@ -822,7 +856,8 @@ void pybind_kaldi_vector(py::module& m) {
         }
         return new SubVector<float>(reinterpret_cast<float*>(info.ptr),
                                     info.shape[0]);
-      }));
+      }),
+      py::keep_alive<1, 2>());
 
   py::class_<VectorBase<double>,
              std::unique_ptr<VectorBase<double>, py::nodelete>>(
@@ -1182,6 +1217,8 @@ void pybind_kaldi_vector(py::module& m) {
                                {sizeof(double)});  // strides (in chars)
       })
       .def(py::init<>())
+      .def(py::init(&vector_from_numpy<double>), py::arg("array"),
+           "Owning copy of a 1-dimensional array, of any dtype and memory layout.")
       .def(py::init<const MatrixIndexT, MatrixResizeType>(), py::arg("size"),
            py::arg("resize_type") = kSetZero)
       .def(py::init<const VectorBase<double>&>(), py::arg("v"),
@@ -1261,7 +1298,8 @@ void pybind_kaldi_vector(py::module& m) {
         }
         return new SubVector<double>(reinterpret_cast<double*>(info.ptr),
                                     info.shape[0]);
-      }));
+      }),
+      py::keep_alive<1, 2>());
 
 }
 
