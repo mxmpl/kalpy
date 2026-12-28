@@ -536,6 +536,35 @@ void pybind_diag_gmm_normal(py::module& m) {
 
 }
 
+// GaussianSelectionPreselect of DiagGmm and FullGmm, returning the selection
+// along with the log-likelihood.
+template <typename Gmm>
+py::tuple gaussian_selection_preselect(const Gmm &gmm,
+                                       const VectorBase<BaseFloat> &data,
+                                       std::vector<int32> preselect,
+                                       int32 num_gselect) {
+  if (data.Dim() != gmm.Dim())
+    throw py::value_error("data has dimension " + std::to_string(data.Dim()) +
+                          ", expected " + std::to_string(gmm.Dim()));
+  if (preselect.empty())
+    throw py::value_error("preselect must not be empty");
+  for (int32 g : preselect)
+    if (g < 0 || g >= gmm.NumGauss())
+      throw py::value_error("preselected gaussian " + std::to_string(g) +
+                            " out of range [0, " + std::to_string(gmm.NumGauss()) + ")");
+  // DiagGmm takes the indices for a contiguous range when last + 1 - first is
+  // their number, which is only right if they are sorted and unique.
+  std::sort(preselect.begin(), preselect.end());
+  preselect.erase(std::unique(preselect.begin(), preselect.end()), preselect.end());
+  std::vector<int32> output;
+  BaseFloat loglike;
+  {
+    py::gil_scoped_release release;
+    loglike = gmm.GaussianSelectionPreselect(data, preselect, num_gselect, &output);
+  }
+  return py::make_tuple(output, loglike);
+}
+
 void pybind_diag_gmm(py::module& m) {
   {
     using PyClass = DiagGmm;
@@ -704,6 +733,16 @@ void pybind_diag_gmm(py::module& m) {
           py::arg("data"),
           py::arg("num_gselect"),
           py::arg("output"))
+      .def("gaussian_selection_preselect",
+        &gaussian_selection_preselect<PyClass>,
+        "Get gaussian selection information for one frame, among the preselected "
+        "gaussians. Returns a tuple (output, loglike): the best \"num_gselect\" "
+        "indices that were preselected, sorted from best to worst likelihood, and "
+        "the log-likelihood of the frame. If \"num_gselect\" > NumGauss(), sets it "
+        "to NumGauss().",
+          py::arg("data"),
+          py::arg("preselect"),
+          py::arg("num_gselect"))
       .def("GaussianSelectionPreselect",
         &PyClass::GaussianSelectionPreselect,
         "Get gaussian selection information for one frame.  Returns log-like for "
@@ -740,7 +779,7 @@ void pybind_diag_gmm(py::module& m) {
         "Split the components and remember the order in which the components were split",
           py::arg("target_components"),
           py::arg("perturb_factor"),
-          py::arg("history") = NULL)
+          py::arg("history") = std::vector<int32>())
       .def("Perturb",
         &PyClass::Perturb,
         "Perturbs the component means with a random vector multiplied by the "
@@ -751,7 +790,7 @@ void pybind_diag_gmm(py::module& m) {
         "Merge the components and remember the order in which the components were "
         "merged (flat list of pairs)",
           py::arg("target_components"),
-          py::arg("history") = NULL)
+          py::arg("history") = std::vector<int32>())
       .def("MergeKmeans",
         &PyClass::MergeKmeans,
         "Merge the components to a specified target #components: this "
@@ -1109,6 +1148,16 @@ void pybind_full_gmm(py::module& m) {
           py::arg("data"),
           py::arg("num_gselect"),
           py::arg("output"))
+      .def("gaussian_selection_preselect",
+        &gaussian_selection_preselect<PyClass>,
+        "Get gaussian selection information for one frame, among the preselected "
+        "gaussians. Returns a tuple (output, loglike): the best \"num_gselect\" "
+        "indices that were preselected, sorted from best to worst likelihood, and "
+        "the log-likelihood of the frame. If \"num_gselect\" > NumGauss(), sets it "
+        "to NumGauss().",
+          py::arg("data"),
+          py::arg("preselect"),
+          py::arg("num_gselect"))
       .def("GaussianSelectionPreselect",
         &PyClass::GaussianSelectionPreselect,
         "Get gaussian selection information for one frame.  Returns log-like for "
@@ -1142,7 +1191,7 @@ void pybind_full_gmm(py::module& m) {
         "merged (flat list of pairs)",
           py::arg("target_components"),
           py::arg("perturb_factor"),
-          py::arg("history") = NULL)
+          py::arg("history") = std::vector<int32>())
       .def("Perturb",
         &PyClass::Perturb,
         "Perturbs the component means with a random vector multiplied by the "
@@ -1153,7 +1202,7 @@ void pybind_full_gmm(py::module& m) {
         "Merge the components and remember the order in which the components were "
         "merged (flat list of pairs)",
           py::arg("target_components"),
-          py::arg("history") = NULL)
+          py::arg("history") = std::vector<int32>())
       .def("MergePreselect",
         &PyClass::MergePreselect,
         "Merge the components and remember the order in which the components were "
@@ -1894,7 +1943,7 @@ void pybind_mle_full_gmm(py::module& m) {
 
 void pybind_model_common(py::module& m) {
 
-  py::enum_<GmmUpdateFlags>(m, "GmmUpdateFlags")
+  py::enum_<GmmUpdateFlags>(m, "GmmUpdateFlags", py::arithmetic())
     .value("kGmmMeans", GmmUpdateFlags::kGmmMeans)
     .value("kGmmVariances", GmmUpdateFlags::kGmmVariances)
     .value("kGmmWeights", GmmUpdateFlags::kGmmWeights)
