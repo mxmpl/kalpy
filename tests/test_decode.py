@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 pytest.importorskip(
@@ -5,6 +6,9 @@ pytest.importorskip(
     reason="pynini is an optional dependency and has no wheels outside Linux x86_64",
 )
 
+from _kalpy.fstext import GetLinearSymbolSequence
+from _kalpy.gmm import gmm_compute_likes
+from _kalpy.lat import lattice_best_path
 from kalpy.data import KaldiMapping
 from kalpy.decoder.decode_graph import DecodeGraphCompiler
 from kalpy.feat.data import FeatureArchive
@@ -167,3 +171,33 @@ def test_decode_sat_lm_rescore(
     lattice_archive = LatticeArchive(lattice_file_name)
     decoder.export_lattices(lattice_output_file_name, lattice_archive, gc.g_carpa)
     assert lattice_output_file_name.exists()
+
+
+@pytest.mark.order(3)
+@pytest.mark.parametrize("determinize", [True, False])
+def test_lattice_scale(
+    mono_tree_path, mono_model_path, dictionary_path, mono_temp_dir, lm_path, determinize, tmp_path
+):
+    """Lattices are stored with the unscaled acoustic costs of the model"""
+    lc = LexiconCompiler(position_dependent_phones=False, disambiguation=True)
+    lc.load_pronunciations(dictionary_path)
+    gc = DecodeGraphCompiler(mono_model_path, mono_tree_path, lc, arpa_path=lm_path)
+    feature_archive = FeatureArchive(
+        mono_temp_dir.joinpath("mfccs.ark"),
+        utt2spk=KaldiMapping({"1-1": "1"}),
+        cmvn_file_name=mono_temp_dir.joinpath("cmvn.ark"),
+        deltas=True,
+    )
+    feats = feature_archive["1-1"]
+    decoder = GmmDecoder(
+        mono_model_path, gc.hclg_fst, acoustic_scale=0.1, determinize_lattice=determinize
+    )
+    lattice_path = tmp_path.joinpath("lat.ark")
+    decoder.export_lattices(lattice_path, feature_archive)
+    lattice_archive = LatticeArchive(lattice_path)
+    best_path = lattice_best_path(lattice_archive["1-1"])
+    alignment, _, weight = GetLinearSymbolSequence(best_path)
+    likelihoods = gmm_compute_likes(decoder.acoustic_model, feats).numpy()
+    pdfs = [decoder.transition_model.TransitionIdToPdf(x) for x in alignment]
+    expected = -likelihoods[np.arange(len(pdfs)), pdfs].sum()
+    assert weight.Value2() == pytest.approx(expected, rel=1e-3)

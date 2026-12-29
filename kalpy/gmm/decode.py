@@ -144,8 +144,9 @@ class GmmDecoder:
                 logger.warning(
                     f"Determinization finished earlier than the beam for utterance {utterance_id}"
                 )
+            # Lattices are stored without acoustic scaling
             if self.acoustic_scale != 0.0:
-                clat.ScaleLattice(acoustic_scale=self.acoustic_scale)
+                clat.ScaleLattice(acoustic_scale=1.0 / self.acoustic_scale)
             data = Alignment(
                 utterance_id,
                 alignment,
@@ -155,8 +156,9 @@ class GmmDecoder:
                 lattice=clat,
             )
         else:
+            # Lattices are stored without acoustic scaling
             if self.acoustic_scale != 0.0:
-                lat.ScaleLattice(acoustic_scale=self.acoustic_scale)
+                lat.ScaleLattice(acoustic_scale=1.0 / self.acoustic_scale)
             data = Alignment(
                 utterance_id,
                 alignment,
