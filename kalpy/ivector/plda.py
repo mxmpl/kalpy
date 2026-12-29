@@ -66,10 +66,11 @@ class PldaScorer:
         utterance_ivector: typing.Union[np.ndarray, FloatVector, DoubleVector],
     ):
         if self.num_speaker_examples is None:
-            self.num_speaker_examples = [1 for _ in (self.speaker_ivectors.shape[0])]
+            self.num_speaker_examples = [1 for _ in self.speaker_ivectors]
         if isinstance(utterance_ivector, np.ndarray):
+            array = utterance_ivector
             utterance_ivector = DoubleVector()
-            utterance_ivector.from_numpy(utterance_ivector)
+            utterance_ivector.from_numpy(array)
         ind, score = self.plda.classify_utterance(
             utterance_ivector, self.speaker_ivectors, self.num_speaker_examples
         )

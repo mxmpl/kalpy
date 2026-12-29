@@ -856,12 +856,15 @@ void pybind_plda(py::module &m) {
           py::gil_scoped_release gil_release;
           PldaConfig plda_config;
 
+          if (num_enroll_utts.size() != transformed_enrolled_ivectors.size())
+            throw std::invalid_argument("num_enroll_utts and transformed_enrolled_ivectors must have the same length");
+
           std::vector<BaseFloat> scores;
 
           for (int32 j = 0; j < transformed_enrolled_ivectors.size(); j++) {
-            scores.push_back(plda.LogLikelihoodRatio(utterance_ivector,
+            scores.push_back(plda.LogLikelihoodRatio(transformed_enrolled_ivectors[j],
                                                   num_enroll_utts[j],
-                                                  transformed_enrolled_ivectors[j]));
+                                                  utterance_ivector));
           }
           return scores;
 
@@ -923,34 +926,38 @@ void pybind_plda(py::module &m) {
       .def("log_likelihood_distance_vectorized",
         [](
             PyClass &plda,
-          py::array_t<double> utterance_one_ivector,
-          py::array_t<double> utterance_two_ivector
-        ){
-          py::gil_scoped_release gil_release;
-        py::buffer_info buf1 = utterance_one_ivector.request(), buf2 = utterance_two_ivector.request();
-
-            auto r_one = utterance_one_ivector.unchecked<2>();
-            auto r_two = utterance_two_ivector.unchecked<2>();
-            auto result = py::array_t<BaseFloat>(r_one.shape(0));
-            py::buffer_info buf3 = result.request();
-            double *ptr3 = static_cast<double *>(buf3.ptr);
-            for (py::size_t i = 0; i < r_one.shape(0); i++){
-              Vector<double> ivector_one_dbl;
-              ivector_one_dbl.Resize(r_one.shape(1));
-              Vector<double> ivector_two_dbl;
-              ivector_two_dbl.Resize(r_two.shape(1));
-              for (py::size_t j = 0; j < r_one.shape(1); j++){
-                ivector_one_dbl(j) = r_one(i, j);
-                ivector_two_dbl(j) = r_two(i, j);
-
+          py::array_t<double, py::array::c_style | py::array::forcecast> utterance_one_ivector,
+          py::array_t<double, py::array::c_style | py::array::forcecast> utterance_two_ivector
+        ) -> py::object {
+            int32 ndim = utterance_one_ivector.ndim();
+            if ((ndim != 1 && ndim != 2) || utterance_two_ivector.ndim() != ndim)
+              throw std::invalid_argument("ivectors must both be 1-dimensional or both be 2-dimensional");
+            for (int32 i = 0; i < ndim; i++)
+              if (utterance_one_ivector.shape(i) != utterance_two_ivector.shape(i))
+                throw std::invalid_argument("ivectors must have the same shape");
+            int32 dim = utterance_one_ivector.shape(ndim - 1);
+            if (dim != plda.Dim())
+              throw std::invalid_argument("ivectors must have the dimension of the PLDA model");
+            int32 num_ivectors = ndim == 2 ? utterance_one_ivector.shape(0) : 1;
+            py::array_t<double> result(num_ivectors);
+            const double *one = utterance_one_ivector.data();
+            const double *two = utterance_two_ivector.data();
+            double *distances = result.mutable_data();
+            {
+              py::gil_scoped_release gil_release;
+              Vector<double> ivector_one(dim), ivector_two(dim);
+              for (int32 i = 0; i < num_ivectors; i++) {
+                std::copy(one + i * dim, one + (i + 1) * dim, ivector_one.Data());
+                std::copy(two + i * dim, two + (i + 1) * dim, ivector_two.Data());
+                distances[i] = 1.0 / Exp(plda.LogLikelihoodRatio(ivector_one, 1, ivector_two));
               }
-              ptr3[i] = 1.0 / Exp(plda.LogLikelihoodRatio(ivector_one_dbl,
-                                                      1,
-                                                      ivector_two_dbl));;
-
             }
+            if (ndim == 1)
+              return py::float_(distances[0]);
             return result;
         },
+        "Distance between two ivectors (1-dimensional input) or between the "
+        "rows of two matrices of ivectors (2-dimensional input).",
         py::arg("utterance_one_ivector"),
         py::arg("utterance_two_ivector"))
       .def(py::pickle(
