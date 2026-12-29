@@ -256,8 +256,10 @@ class AcousticModel:
             final_silence_correction=self.meta.get("final_silence_correction", None),
             final_non_silence_correction=self.meta.get("final_non_silence_correction", None),
             silence_phone=self.meta.get("optional_silence_phone", "sil"),
-            oov_phone=self.meta.get("oov_phone", "sil"),
-            position_dependent_phones=self.meta.get("position_dependent_phones", False),
+            oov_phone=self.meta.get("oov_phone", "spn"),
+            position_dependent_phones=self.meta.get("dictionaries", {}).get(
+                "position_dependent_phones", self.meta.get("position_dependent_phones", False)
+            ),
             phones={x for x in self.meta["phones"]},
         )
         if self.meta.get("phone_mapping", None):

@@ -373,3 +373,19 @@ def test_fmllr_compose(
     np.testing.assert_raises(
         AssertionError, np.testing.assert_allclose, trans.numpy(), ref_trans.numpy()
     )
+
+
+def test_mfcc_peak_normalized():
+    wave = np.random.default_rng(0).normal(size=16000).astype(np.float32)
+    wave /= np.abs(wave).max()
+    computer = MfccComputer()
+    expected = computer.compute_mfccs(wave * 32768)
+    for sign in [1, -1]:
+        peak = sign * wave
+        np.testing.assert_allclose(computer.compute_mfccs(peak), expected, atol=1e-2)
+
+
+def test_segment_end_without_begin(wav_path):
+    np.testing.assert_array_equal(
+        Segment(wav_path, None, 1.0).load_audio(), Segment(wav_path, 0.0, 1.0).load_audio()
+    )

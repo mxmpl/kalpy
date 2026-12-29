@@ -727,7 +727,7 @@ class LexiconCompiler:
                 pywrapfst.Arc(
                     self.phone_table.find(f"#{pronunciation.disambiguation}"),
                     word_eps_symbol,
-                    pywrapfst.Weight(self._fst.weight_type(), non_silence_following_cost),
+                    pywrapfst.Weight.one(self._fst.weight_type()),
                     num_new_states + start_index + 1,
                 ),
             )

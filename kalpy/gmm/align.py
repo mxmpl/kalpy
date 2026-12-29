@@ -146,6 +146,20 @@ class GmmAligner:
         """
         if boost_silence is not None:
             self.boost_silence(boost_silence)
+            try:
+                return self.align_utterance(
+                    training_graph,
+                    features,
+                    utterance_id,
+                    reference_phones,
+                    beam=beam,
+                    retry_beam=retry_beam,
+                    acoustic_scale=acoustic_scale,
+                    transition_scale=transition_scale,
+                    self_loop_scale=self_loop_scale,
+                )
+            finally:
+                self.boost_silence(1 / boost_silence)
         alignment_parameters = {
             "beam": self.beam if not beam else beam,
             "retry_beam": self.retry_beam if not retry_beam else retry_beam,
@@ -237,8 +251,6 @@ class GmmAligner:
                             logger.debug(
                                 f"Mismatch in frame {i}! {alignment_phones[i]} should be {reference_phones[i]}"
                             )
-        if boost_silence is not None:
-            self.boost_silence(1 / boost_silence)
         if not successful:
             return None
         if retried and utterance_id:

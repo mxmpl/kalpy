@@ -294,6 +294,8 @@ class KalpyAligner:
         phone_intervals = []
         phone_start = 0.0
         original_start = 0.0
+        # Boundaries are relative to the beginning of the utterance
+        utterance_begin = utterance.segment.begin or 0.0
         feature_padding = 0.04
         if boundary_tolerance is None:
             boundary_tolerance = self.acoustic_model.frame_shift_seconds * 2
@@ -310,7 +312,7 @@ class KalpyAligner:
                 )
                 feature_segment_end = min(
                     round(boundary + feature_padding, 4),
-                    utterance.segment.end,
+                    round(utterance.segment.end - utterance_begin, 4),
                 )
                 following_phone_duration = (
                     len(split[i + 1]) * self.acoustic_model.frame_shift_seconds
@@ -330,7 +332,10 @@ class KalpyAligner:
                     4,
                 )
                 seg = Segment(
-                    utterance.segment.file_path, feature_segment_begin, feature_segment_end
+                    utterance.segment.file_path,
+                    utterance_begin + feature_segment_begin,
+                    utterance_begin + feature_segment_end,
+                    utterance.segment.channel,
                 )
                 feats = self.acoustic_model.generate_features_for_fine_tune(
                     seg, cmvn=cmvn, fmllr_trans=fmllr_trans

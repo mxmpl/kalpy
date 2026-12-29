@@ -195,7 +195,7 @@ def naive_boundary_f1(
             print(i, r)
             error
         error = round(r.begin - comparison.begin, 3)
-        if error <= threshold:
+        if abs(error) <= threshold:
             recall_sum += 1
         recall_data.append(
             {
@@ -228,7 +228,7 @@ def naive_boundary_f1(
             elif previous_distance is not None:
                 break
         error = round(t.begin - comparison.begin, 3)
-        if error <= threshold:
+        if abs(error) <= threshold:
             precision_sum += 1
         precision_data.append(
             {
@@ -245,7 +245,9 @@ def naive_boundary_f1(
         )
     recall = recall_sum / len(ref)
     precision = precision_sum / len(test)
-    f1 = 2 * (precision * recall) / (precision + recall)
+    f1 = 0.0
+    if precision + recall > 0:
+        f1 = 2 * (precision * recall) / (precision + recall)
     return precision, recall, f1, len(ref) - len(test), precision_data, recall_data
 
 

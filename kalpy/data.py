@@ -80,8 +80,8 @@ class Segment:
 
     def load_audio(self):
         duration = None
-        if self.end is not None and self.begin is not None:
-            duration = self.end - self.begin
+        if self.end is not None:
+            duration = self.end - (self.begin or 0.0)
         y = _load_audio(
             self.file_path,
             sr=16000,

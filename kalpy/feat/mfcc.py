@@ -239,7 +239,11 @@ class MfccComputer:
             wave = segment.kaldi_wave
         else:
             wave = segment
-            if isinstance(wave, np.ndarray) and np.max(wave) < 1.0:
+            if (
+                isinstance(wave, np.ndarray)
+                and np.issubdtype(wave.dtype, np.floating)
+                and np.max(np.abs(wave), initial=0.0) <= 1.0
+            ):
                 wave = wave * 32768
 
         mfccs = self.mfcc_obj.compute(wave)

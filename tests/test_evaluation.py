@@ -1,7 +1,9 @@
 import pickle
 
+import pytest
+
 from _kalpy.util import CtmInterval, Interval, IntervalAlignment, WordCtmInterval, align_intervals
-from kalpy.evaluation import format_alignment
+from kalpy.evaluation import format_alignment, naive_boundary_f1
 
 
 def test_intervals():
@@ -138,3 +140,22 @@ def test_format_alignment(reference_hello_intervals, test_hi_intervals):
     assert "|     . " in formatted
     assert "hh -  ay -" in formatted
     assert "Score=6" in formatted
+
+
+@pytest.mark.parametrize("shift", [0.3, -0.3])
+def test_naive_boundary_f1_misaligned(shift):
+    reference = [CtmInterval(i, i + 1, "a", 1) for i in range(4)]
+    test = [CtmInterval(i + shift, i + 1 + shift, "a", 1) for i in range(4)]
+    precision, recall, f1, _, precision_data, _ = naive_boundary_f1(reference, test)
+    assert (precision, recall, f1) == (0, 0, 0)
+    # The direction of the error is kept in the data
+    assert precision_data[0]["boundary_error"] == pytest.approx(shift)
+
+
+@pytest.mark.parametrize("shift", [0.01, -0.01])
+def test_naive_boundary_f1_within_threshold(shift):
+    reference = [CtmInterval(i, i + 1, "a", 1) for i in range(4)]
+    test = [CtmInterval(i + shift, i + 1 + shift, "a", 1) for i in range(4)]
+    precision, recall, _, _, _, _ = naive_boundary_f1(reference, test)
+    # The first boundary is not evaluated
+    assert precision == recall == pytest.approx(3 / 4)

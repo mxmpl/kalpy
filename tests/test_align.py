@@ -151,3 +151,12 @@ def test_align_sat_second_pass(
     ref_phone_ctm = reference_alignment.generate_ctm(aligner.transition_model, lc.phone_table)
     assert alignment.alignment == reference_alignment.alignment
     assert phone_ctm == ref_phone_ctm
+
+
+def test_boost_silence_restored_after_error(mono_model_path):
+    aligner = GmmAligner(mono_model_path, silence_phones=[1])
+    boosts = []
+    aligner.boost_silence = boosts.append
+    with pytest.raises(TypeError):
+        aligner.align_utterance(None, None, boost_silence=2.0)
+    assert boosts == [2.0, 0.5]
