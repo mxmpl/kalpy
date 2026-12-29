@@ -86,11 +86,20 @@ def test_gaussian_selection_preselect_partial(diag_gmm, feats, model_type, num_g
         model.gaussian_selection_preselect(FloatVector(2), [0], num_gselect)
 
 
-def test_split_and_merge_history(diag_gmm):
+@pytest.mark.parametrize("model_type", ["diag", "full"])
+def test_split_and_merge_history(diag_gmm, model_type):
     model = gmm.DiagGmm(diag_gmm)
-    model.Split(10, 0.01)
+    if model_type == "full":
+        model = gmm.FullGmm()
+        model.CopyFromDiagGmm(diag_gmm)
+    # the component that is split, for each new one
+    history = model.Split(10, 0.01)
+    assert len(history) == 2
     assert model.NumGauss() == 10
-    model.Merge(8)
+    # the pairs of merged components, appended to the given history
+    merged = model.Merge(8, history)
+    assert merged[:2] == history
+    assert len(merged) == 2 + 2 * 2
     assert model.NumGauss() == 8
 
 

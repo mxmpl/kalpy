@@ -775,7 +775,11 @@ void pybind_diag_gmm(py::module& m) {
         "Generates a random data-point from this distribution.",
           py::arg("output"))
       .def("Split",
-        &PyClass::Split,
+        [](PyClass &gmm, int32 target_components, float perturb_factor,
+           std::vector<int32> history) {
+          gmm.Split(target_components, perturb_factor, &history);
+          return history;
+        },
         "Split the components and remember the order in which the components were split",
           py::arg("target_components"),
           py::arg("perturb_factor"),
@@ -786,7 +790,10 @@ void pybind_diag_gmm(py::module& m) {
         "pertrub factor.",
           py::arg("perturb_factor"))
       .def("Merge",
-        &PyClass::Merge,
+        [](PyClass &gmm, int32 target_components, std::vector<int32> history) {
+          gmm.Merge(target_components, &history);
+          return history;
+        },
         "Merge the components and remember the order in which the components were "
         "merged (flat list of pairs)",
           py::arg("target_components"),
@@ -1186,7 +1193,11 @@ void pybind_full_gmm(py::module& m) {
         "Sets the gconsts.  Returns the number that are \"invalid\" e.g. because of "
         "zero weights or variances.")
       .def("Split",
-        &PyClass::Split,
+        [](PyClass &gmm, int32 target_components, float perturb_factor,
+           std::vector<int32> history) {
+          gmm.Split(target_components, perturb_factor, &history);
+          return history;
+        },
         "Merge the components and remember the order in which the components were "
         "merged (flat list of pairs)",
           py::arg("target_components"),
@@ -1198,7 +1209,10 @@ void pybind_full_gmm(py::module& m) {
         "pertrub factor.",
           py::arg("perturb_factor"))
       .def("Merge",
-        &PyClass::Merge,
+        [](PyClass &gmm, int32 target_components, std::vector<int32> history) {
+          gmm.Merge(target_components, &history);
+          return history;
+        },
         "Merge the components and remember the order in which the components were "
         "merged (flat list of pairs)",
           py::arg("target_components"),
