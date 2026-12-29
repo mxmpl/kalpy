@@ -1412,6 +1412,7 @@ void init_ivector(py::module &_m) {
     ivector.Resize(extractor.IvectorDim());
     ivector(0) = extractor.PriorOffset();
     extractor.GetIvectorDistribution(utt_stats, &ivector, NULL);
+    ivector(0) -= extractor.PriorOffset();
 
     return ivector;
     },
