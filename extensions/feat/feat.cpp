@@ -551,7 +551,8 @@ void feat_pitch_functions(py::module& m){
           m, "OnlineProcessPitch");
       online_process_pitch.def(py::init<const ProcessPitchOptions &, OnlineFeatureInterface *>(),
                     py::arg("opts"),
-                    py::arg("src"))
+                    py::arg("src"),
+                    py::keep_alive<1, 3>())
         .def("Dim", &PyClass::Dim)
         .def("IsLastFrame", &PyClass::IsLastFrame, py::arg("frame"))
         .def("FrameShiftInSeconds", &PyClass::FrameShiftInSeconds)
@@ -857,10 +858,12 @@ void init_feat(py::module &_m) {
 
   py::class_<OnlineCmvn, OnlineFeatureInterface>(m, "OnlineCmvn")
       .def(py::init<const OnlineCmvnOptions&, OnlineFeatureInterface*>(),
-           py::arg("opts"), py::arg("src"))
+           py::arg("opts"), py::arg("src"),
+           py::keep_alive<1, 3>())
       .def(py::init<const OnlineCmvnOptions&, const OnlineCmvnState&,
            OnlineFeatureInterface*>(),
-           py::arg("opts"), py::arg("stat"), py::arg("src"))
+           py::arg("opts"), py::arg("stat"), py::arg("src"),
+           py::keep_alive<1, 4>())
       .def("GetState", &OnlineCmvn::GetState)
       .def("SetState", &OnlineCmvn::SetState)
       .def("Freeze", &OnlineCmvn::Freeze);
@@ -872,18 +875,22 @@ void init_feat(py::module &_m) {
 
   py::class_<OnlineSpliceFrames, OnlineFeatureInterface>(m, "OnlineSpliceFrames")
       .def(py::init<const OnlineSpliceOptions&, OnlineFeatureInterface*>(),
-           py::arg("opts"), py::arg("src"));
+           py::arg("opts"), py::arg("src"),
+           py::keep_alive<1, 3>());
 
   py::class_<OnlineTransform, OnlineFeatureInterface>(m, "OnlineTransform")
-      .def(py::init<const Matrix<float>&, OnlineFeatureInterface*>());
+      .def(py::init<const Matrix<float>&, OnlineFeatureInterface*>(),
+           py::keep_alive<1, 3>());
 
   py::class_<OnlineCacheFeature, OnlineFeatureInterface>(m, "OnlineCacheFeature")
-      .def(py::init<OnlineFeatureInterface*>(), py::arg("src"))
+      .def(py::init<OnlineFeatureInterface*>(), py::arg("src"),
+           py::keep_alive<1, 2>())
       .def("ClearCache", &OnlineCacheFeature::ClearCache);
 
   py::class_<OnlineAppendFeature, OnlineFeatureInterface>(m, "OnlineAppendFeature")
       .def(py::init<OnlineFeatureInterface*, OnlineFeatureInterface*>(),
-           py::arg("src1"), py::arg("src2"));
+           py::arg("src1"), py::arg("src2"),
+           py::keep_alive<1, 2>(), py::keep_alive<1, 3>());
 
   m.attr("kWaveSampleMax") = py::cast(kWaveSampleMax);
 
@@ -912,7 +919,7 @@ void init_feat(py::module &_m) {
            py::arg("samp_freq"), py::arg("data"))
       .def("Duration", &WaveData::Duration,
            "Returns the duration in seconds")
-      .def("Data", &WaveData::Data, py::return_value_policy::reference)
+      .def("Data", &WaveData::Data, py::return_value_policy::reference_internal)
       .def("SampFreq", &WaveData::SampFreq)
       .def("Clear", &WaveData::Clear)
       .def("CopyFrom", &WaveData::CopyFrom)

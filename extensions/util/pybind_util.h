@@ -39,19 +39,16 @@ void pybind_sequential_table_reader(py::module& m,
       .def("FreeCurrent", &PyClass::FreeCurrent,
            "FreeCurrent() is provided as an optimization to save memory, for "
            "large objects.  It instructs the class to deallocate the current "
-           "value. The reference Value() will be invalidated by this.")
+           "value.")
       .def("Value", &PyClass::Value,
-           "Return reference to the current value.  It's only valid to call "
-           "this if Done() returned false.  The reference is valid till next "
-           "call to this object.  It will throw if you are reading an scp "
+           "Return a copy of the current value.  It's only valid to call "
+           "this if Done() returned false.  It will throw if you are reading an scp "
            "file, did not specify the 'permissive' (p) option and the file "
            "cannot be read.  [The permissive option makes it behave as if that "
            "key does not even exist, if the corresponding file cannot be "
            "read.]  You probably wouldn't want to catch this exception; the "
-           "user can just specify the p option in the rspecifier. We make this "
-           "non-const to enable things like shallow swap on the held object in "
-           "situations where this would avoid making a redundant copy.",
-           py::return_value_policy::reference,
+           "user can just specify the p option in the rspecifier.",
+           py::return_value_policy::copy,
       py::call_guard<py::gil_scoped_release>())
       .def("Next", &PyClass::Next,
            "Next goes to the next key.  It will not throw; any error will "
@@ -93,10 +90,10 @@ void pybind_random_access_table_reader(py::module& m,
            py::arg("key"),
       py::call_guard<py::gil_scoped_release>())
       .def("Value", &PyClass::Value,
-           "Value() may throw if you are reading an scp file, you do not have "
+           "Return a copy of the value.  It may throw if you are reading an scp file, you do not have "
            "the ' permissive'  (p) option, and an entry in the scp file cannot "
            "be read. Typically you won't want to catch this error.",
-           py::return_value_policy::reference,
+           py::return_value_policy::copy,
       py::call_guard<py::gil_scoped_release>());
 }
 

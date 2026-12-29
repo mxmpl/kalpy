@@ -68,7 +68,8 @@ void pybind_lm_arpa_file_parser(py::module &m) {
         "See ConstArpaLmBuilder and ArpaLmCompiler for usage examples");
     arpa_file_parser.def(py::init<const ArpaParseOptions&, fst::SymbolTable* >(),
                         py::arg("options"),
-                        py::arg("symbols"))
+                        py::arg("symbols"),
+                        py::keep_alive<1, 3>())
       .def("Read", &PyClass::Read, py::arg("is"),
       py::call_guard<py::gil_scoped_release>())
       .def("Options", &PyClass::Options);
@@ -86,7 +87,8 @@ void pybind_lm_arpa_lm_compiler(py::module &m) {
                  fst::SymbolTable*>(),
                         py::arg("options"),
                         py::arg("sub_eps"),
-                        py::arg("symbols"))
+                        py::arg("symbols"),
+                        py::keep_alive<1, 4>())
       .def("Fst", &PyClass::Fst)
       .def("MutableFst", &PyClass::MutableFst);
   }
@@ -144,7 +146,8 @@ void pybind_lm_const_arpa_lm(py::module &m) {
     auto const_arpa_lm_deterministic = py::class_<ConstArpaLmDeterministicFst, DeterministicOnDemandFst<fst::StdArc>>(
         m, "ConstArpaLmDeterministicFst");
     const_arpa_lm_deterministic.def(py::init<const ConstArpaLm&>(),
-        py::arg("lm"))
+        py::arg("lm"),
+        py::keep_alive<1, 2>())
       .def("Start",
         &PyClass::Start)
       .def("Final",

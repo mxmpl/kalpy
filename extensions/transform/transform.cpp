@@ -273,7 +273,8 @@ void pybind_decodable_am_diag_gmm_regtree(py::module &m) {
                py::arg("fmllr_xform"),
                py::arg("regtree"),
                py::arg("scale"),
-               py::arg("log_sum_exp_prune") = -1.0)
+               py::arg("log_sum_exp_prune") = -1.0,
+               py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>(), py::keep_alive<1, 6>())
           .def("LogLikelihood", &PyClass::LogLikelihood,
                py::arg("frame"),
                py::arg("tid"))
@@ -299,7 +300,8 @@ void pybind_decodable_am_diag_gmm_regtree(py::module &m) {
                py::arg("mllr_xform"),
                py::arg("regtree"),
                py::arg("scale"),
-               py::arg("log_sum_exp_prune") = -1.0)
+               py::arg("log_sum_exp_prune") = -1.0,
+               py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>(), py::keep_alive<1, 6>())
           .def("LogLikelihood", &PyClass::LogLikelihood,
                py::arg("frame"),
                py::arg("tid"))

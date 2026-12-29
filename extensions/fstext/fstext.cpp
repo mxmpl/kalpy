@@ -83,7 +83,7 @@ void pybind_compact_lattice_weight_impl(
       .def(py::init<>())
       .def(py::init<const WeightType&, const std::vector<IntType>&>(),
            py::arg("w"), py::arg("s"))
-      .def("Weight", &PyClass::Weight, py::return_value_policy::reference)
+      .def("Weight", &PyClass::Weight, py::return_value_policy::reference_internal)
       .def("String", &PyClass::String, py::return_value_policy::reference)
       .def("SetWeight", &PyClass::SetWeight, py::arg("w"))
       .def("SetString", &PyClass::SetString, py::arg("s"))
@@ -400,7 +400,8 @@ void pybind_fstext_deterministic_fst(py::module &m) {
     auto backoff_deterministic_on_demand_fst = py::class_<BackoffDeterministicOnDemandFst<StdArc>, DeterministicOnDemandFst<StdArc>>(
         m, "BackoffDeterministicOnDemandFst");
     backoff_deterministic_on_demand_fst.def(py::init<const Fst<StdArc> &>(),
-            py::arg("fst"))
+            py::arg("fst"),
+            py::keep_alive<1, 2>())
       .def("Start", &PyClass::Start)
       .def("Final", &PyClass::Final,
             py::arg("s"))
@@ -417,7 +418,8 @@ void pybind_fstext_deterministic_fst(py::module &m) {
     scaled_deterministic_on_demand_fst.def(py::init<float,
                                 DeterministicOnDemandFst<StdArc> *>(),
             py::arg("scale"),
-            py::arg("det_fst"))
+            py::arg("det_fst"),
+            py::keep_alive<1, 3>())
       .def("Start", &PyClass::Start)
       .def("Final", &PyClass::Final,
             py::arg("s"))
@@ -449,7 +451,8 @@ void pybind_fstext_deterministic_fst(py::module &m) {
     compose_deterministic_on_demand_fst.def(py::init<DeterministicOnDemandFst<StdArc> *,
                                   DeterministicOnDemandFst<StdArc> *>(),
             py::arg("fst1"),
-            py::arg("fst2"))
+            py::arg("fst2"),
+            py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
       .def("Start", &PyClass::Start)
       .def("Final", &PyClass::Final,
             py::arg("s"))
@@ -466,7 +469,8 @@ void pybind_fstext_deterministic_fst(py::module &m) {
     cache_deterministic_on_demand_fst.def(py::init<DeterministicOnDemandFst<StdArc> *,
                                 PyClass::StateId>(),
             py::arg("fst"),
-            py::arg("num_cached_arcs") = 100000)
+            py::arg("num_cached_arcs") = 100000,
+            py::keep_alive<1, 2>())
       .def("Start", &PyClass::Start)
       .def("Final", &PyClass::Final,
             py::arg("s"))

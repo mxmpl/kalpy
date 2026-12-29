@@ -110,22 +110,27 @@ void pybind_kaldi_matrix(py::module& m) {
       .def("Row",
             (const SubVector<float> (MatrixBase<float>::*)(MatrixIndexT) const) &MatrixBase<float>::Row,
             "Return specific row of matrix.",
-             py::arg("i"))
+             py::arg("i"),
+             py::keep_alive<0, 1>())
       .def("Row",
             (SubVector<float> (MatrixBase<float>::*)(MatrixIndexT)) &MatrixBase<float>::Row,
             "Return specific row of matrix.",
-             py::arg("i"))
+             py::arg("i"),
+             py::keep_alive<0, 1>())
       .def("Range", &MatrixBase<float>::Range, "Return a sub-part of matrix.",
              py::arg("row_offset"),
              py::arg("num_rows"),
              py::arg("col_offset"),
-             py::arg("num_cols"))
+             py::arg("num_cols"),
+             py::keep_alive<0, 1>())
       .def("RowRange", &MatrixBase<float>::RowRange,
              py::arg("row_offset"),
-             py::arg("num_rows"))
+             py::arg("num_rows"),
+             py::keep_alive<0, 1>())
       .def("ColRange", &MatrixBase<float>::ColRange,
              py::arg("col_offset"),
-             py::arg("num_cols"))
+             py::arg("num_cols"),
+             py::keep_alive<0, 1>())
       .def("NumRows", &MatrixBase<float>::NumRows, "Return number of rows")
       .def("NumCols", &MatrixBase<float>::NumCols, "Return number of columns")
       .def("Stride", &MatrixBase<float>::Stride, "Return stride")
@@ -253,7 +258,8 @@ void pybind_kaldi_matrix(py::module& m) {
            py::arg("ro"),
            py::arg("r"),
            py::arg("co"),
-           py::arg("c"))
+           py::arg("c"),
+           py::keep_alive<1, 2>())
       .def(py::init<float *,
             MatrixIndexT ,
             MatrixIndexT ,
@@ -290,24 +296,29 @@ void pybind_kaldi_matrix(py::module& m) {
       .def("Row",
             (const SubVector<double> (MatrixBase<double>::*)(MatrixIndexT) const) &MatrixBase<double>::Row,
             "Return specific row of matrix.",
-             py::arg("i"))
+             py::arg("i"),
+             py::keep_alive<0, 1>())
       .def("Row",
             (SubVector<double> (MatrixBase<double>::*)(MatrixIndexT)) &MatrixBase<double>::Row,
             "Return specific row of matrix.",
-             py::arg("i"))
+             py::arg("i"),
+             py::keep_alive<0, 1>())
       .def("Range", &MatrixBase<double>::Range, "Return a sub-part of matrix.",
              py::arg("row_offset"),
              py::arg("num_rows"),
              py::arg("col_offset"),
-             py::arg("num_cols"))
+             py::arg("num_cols"),
+             py::keep_alive<0, 1>())
       .def("LogDet", &MatrixBase<double>::LogDet, "Returns logdet of matrix.",
              py::arg("det_sign") = NULL)
       .def("RowRange", &MatrixBase<double>::RowRange,
              py::arg("row_offset"),
-             py::arg("num_rows"))
+             py::arg("num_rows"),
+             py::keep_alive<0, 1>())
       .def("ColRange", &MatrixBase<double>::ColRange,
              py::arg("col_offset"),
-             py::arg("num_cols"))
+             py::arg("num_cols"),
+             py::keep_alive<0, 1>())
       .def("NumRows", &MatrixBase<double>::NumRows, "Return number of rows")
       .def("SetUnit",
             &MatrixBase<double>::SetUnit,
@@ -842,7 +853,8 @@ void pybind_kaldi_vector(py::module& m) {
   py::class_<SubVector<float>, VectorBase<float>>(m, "FloatSubVector")
       .def(py::init<const MatrixBase<float> &, MatrixIndexT>(),
            py::arg("matrix"),
-           py::arg("row"))
+           py::arg("row"),
+           py::keep_alive<1, 2>())
       .def(py::init([](py::buffer b) {
         py::buffer_info info = b.request();
         if (info.format != py::format_descriptor<float>::format()) {
@@ -1284,7 +1296,8 @@ void pybind_kaldi_vector(py::module& m) {
   py::class_<SubVector<double>, VectorBase<double>>(m, "DoubleSubVector")
       .def(py::init<const MatrixBase<double> &, MatrixIndexT>(),
            py::arg("matrix"),
-           py::arg("row"))
+           py::arg("row"),
+           py::keep_alive<1, 2>())
       .def(py::init([](py::buffer b) {
         py::buffer_info info = b.request();
         if (info.format != py::format_descriptor<double>::format()) {

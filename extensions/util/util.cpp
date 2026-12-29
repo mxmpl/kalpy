@@ -464,7 +464,7 @@ void init_util(py::module &_m) {
              "pipe [kPipeInput], and always zero otherwise.")
         .def("Stream", &PyClass::Stream,
              "Returns the underlying stream. Throws if !IsOpen()",
-             py::return_value_policy::reference);
+             py::return_value_policy::reference_internal);
   }
 
   py::class_<std::ostream>(m, "ostream");
@@ -494,7 +494,7 @@ void init_util(py::module &_m) {
              "good for writing.")
         .def("Stream", &PyClass::Stream,
              "will throw if not open; else returns stream.",
-             py::return_value_policy::reference)
+             py::return_value_policy::reference_internal)
         .def("Close", &PyClass::Close,
              "Close closes the stream. Calling Close is never necessary unless "
              "you want to avoid exceptions being thrown.  There are times when "

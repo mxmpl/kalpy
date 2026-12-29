@@ -75,7 +75,7 @@ void pybind_hmm_topology(py::module &m) {
       .def("TopologyForPhone", &PyClass::TopologyForPhone,
            "Returns the topology entry (i.e. vector of HmmState) for this "
            "phone; will throw exception if phone not covered by the topology.",
-           py::arg("phone"), py::return_value_policy::reference)
+           py::arg("phone"), py::return_value_policy::reference_internal)
       .def("NumPdfClasses", &PyClass::NumPdfClasses,
            "Returns the number of 'pdf-classes' for this phone; throws "
            "exception if phone not covered by this topology.",
@@ -749,7 +749,7 @@ void pybind_transition_model(py::module &m) {
       py::call_guard<py::gil_scoped_release>())
       .def("Write", &PyClass::Write, py::arg("os"), py::arg("binary"),
       py::call_guard<py::gil_scoped_release>())
-      .def("GetTopo", &PyClass::GetTopo, py::return_value_policy::reference)
+      .def("GetTopo", &PyClass::GetTopo, py::return_value_policy::reference_internal)
       .def("TupleToTransitionState", &PyClass::TupleToTransitionState,
            py::arg("phone"), py::arg("hmm_state"), py::arg("pdf"),
            py::arg("self_loop_pdf"))

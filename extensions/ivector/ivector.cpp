@@ -1214,7 +1214,8 @@ void pybind_plda(py::module &m) {
     auto plda_estimator = py::class_<PyClass>(
         m, "PldaEstimator");
     plda_estimator.def(py::init<const PldaStats &>(),
-        py::arg("stats"))
+        py::arg("stats"),
+        py::keep_alive<1, 2>())
       .def("Estimate",
         &PyClass::Estimate,
         py::arg("config"),
@@ -1225,12 +1226,11 @@ void pybind_plda(py::module &m) {
           const PldaEstimationConfig &plda_config
         ){
 
-        Plda plda;
-        plda_estimator.Estimate(plda_config, &plda);
-        return &plda;
+        auto plda = std::make_unique<Plda>();
+        plda_estimator.Estimate(plda_config, plda.get());
+        return plda;
         },
-        py::arg("config"),
-        py::return_value_policy::reference);
+        py::arg("config"));
   }
   {
     using PyClass = PldaUnsupervisedAdaptorConfig;

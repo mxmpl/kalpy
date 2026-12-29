@@ -393,7 +393,8 @@ void pybind_decodable_am_diag_gmm(py::module& m) {
                               "operations.",
           py::arg("am"),
           py::arg("feats"),
-          py::arg("log_sum_exp_prune"))
+          py::arg("log_sum_exp_prune"),
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
       .def("LogLikelihood",
         &PyClass::LogLikelihood,
         "Note, frames are numbered from zero.  But state_index is numbered "
@@ -422,7 +423,8 @@ void pybind_decodable_am_diag_gmm(py::module& m) {
           py::arg("am"),
           py::arg("tm"),
           py::arg("feats"),
-          py::arg("log_sum_exp_prune"))
+          py::arg("log_sum_exp_prune"),
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
       .def("LogLikelihood",
         &PyClass::LogLikelihood,
         "Note, frames are numbered from zero.",
@@ -448,7 +450,8 @@ void pybind_decodable_am_diag_gmm(py::module& m) {
           py::arg("tm"),
           py::arg("feats"),
           py::arg("scale"),
-          py::arg("log_sum_exp_prune") = -1.0)
+          py::arg("log_sum_exp_prune") = -1.0,
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
       .def(py::init<const AmDiagGmm &,
                     const TransitionModel &,
                     BaseFloat,
@@ -458,7 +461,8 @@ void pybind_decodable_am_diag_gmm(py::module& m) {
           py::arg("tm"),
           py::arg("scale"),
           py::arg("log_sum_exp_prune"),
-          py::arg("feats"))
+          py::arg("feats"),
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
       .def("LogLikelihood",
         &PyClass::LogLikelihood,
         "Note, frames are numbered from zero but transition-ids from one.",
@@ -486,7 +490,8 @@ void pybind_decodable_am_diag_gmm(py::module& m) {
           py::arg("feats"),
           py::arg("reference_alignment"),
           py::arg("scale"),
-          py::arg("log_sum_exp_prune") = -1.0)
+          py::arg("log_sum_exp_prune") = -1.0,
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
       .def("LogLikelihood",
         &PyClass::LogLikelihood,
         "Note, frames are numbered from zero but transition-ids from one.",

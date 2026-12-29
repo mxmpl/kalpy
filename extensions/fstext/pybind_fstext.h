@@ -689,7 +689,7 @@ void pybind_arc_iterator_base_impl(py::module& m, const std::string& class_name,
   py::class_<PyClass>(m, class_name.c_str(), class_help_doc.c_str())
       .def("Done", &PyClass::Done, "End of iterator?")
       .def("Value", &PyClass::Value, "Returns current arc (when !Done()).",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("Next", &PyClass::Next, "Advances to next arc (when !Done()).")
       .def("Position", &PyClass::Position, "Returns current position.")
       .def("Reset", &PyClass::Reset, "Resets to initial condition.")
@@ -718,7 +718,8 @@ void pybind_state_iterator_impl(py::module& m, const std::string& class_name,
                                 const std::string& class_help_doc = "") {
   using PyClass = fst::StateIterator<FST>;
   py::class_<PyClass>(m, class_name.c_str(), class_help_doc.c_str())
-      .def(py::init<const FST&>(), py::arg("fst"))
+      .def(py::init<const FST&>(), py::arg("fst"),
+           py::keep_alive<1, 2>())
       .def("Done", &PyClass::Done)
       .def("Value", &PyClass::Value)
       .def("Next", &PyClass::Next)
@@ -731,9 +732,10 @@ void pybind_arc_iterator_impl(py::module& m, const std::string& class_name,
   using PyClass = fst::ArcIterator<FST>;
   using StateId = typename FST::StateId;
   py::class_<PyClass>(m, class_name.c_str(), class_help_doc.c_str())
-      .def(py::init<const FST&, StateId>(), py::arg("fst"), py::arg("s"))
+      .def(py::init<const FST&, StateId>(), py::arg("fst"), py::arg("s"),
+           py::keep_alive<1, 2>())
       .def("Done", &PyClass::Done)
-      .def("Value", &PyClass::Value, py::return_value_policy::reference)
+      .def("Value", &PyClass::Value, py::return_value_policy::reference_internal)
       .def("Next", &PyClass::Next)
       .def("Reset", &PyClass::Reset)
       .def("Seek", &PyClass::Seek, py::arg("a"))
@@ -750,9 +752,10 @@ void pybind_mutable_arc_iterator_impl(py::module& m,
   using StateId = typename PyClass::StateId;
 
   py::class_<PyClass>(m, class_name.c_str(), class_help_doc.c_str())
-      .def(py::init<FST*, StateId>(), py::arg("fst"), py::arg("s"))
+      .def(py::init<FST*, StateId>(), py::arg("fst"), py::arg("s"),
+           py::keep_alive<1, 2>())
       .def("Done", &PyClass::Done)
-      .def("Value", &PyClass::Value, py::return_value_policy::reference)
+      .def("Value", &PyClass::Value, py::return_value_policy::reference_internal)
       .def("SetValue", &PyClass::SetValue, py::arg("arc"))
       .def("Next", &PyClass::Next)
       .def("Reset", &PyClass::Reset)
@@ -830,19 +833,19 @@ void pybind_vector_fst_impl(py::module& m, const std::string& class_name,
       .def("InputSymbols", &PyClass::InputSymbols,
            "Returns input label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("OutputSymbols", &PyClass::OutputSymbols,
            "Returns output label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("MutableInputSymbols", &PyClass::MutableInputSymbols,
            "Returns input label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("MutableOutputSymbols", &PyClass::MutableOutputSymbols,
            "Returns output label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("SetInputSymbols", &PyClass::SetInputSymbols, py::arg("isyms"))
       .def("SetOutputSymbols", &PyClass::SetOutputSymbols, py::arg("osyms"))
       .def("NumStates", &PyClass::NumStates)
@@ -1002,19 +1005,19 @@ void pybind_lattice_fst_impl(py::module& m, const std::string& class_name,
       .def("InputSymbols", &PyClass::InputSymbols,
            "Returns input label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("OutputSymbols", &PyClass::OutputSymbols,
            "Returns output label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("MutableInputSymbols", &PyClass::MutableInputSymbols,
            "Returns input label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("MutableOutputSymbols", &PyClass::MutableOutputSymbols,
            "Returns output label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("SetInputSymbols", &PyClass::SetInputSymbols, py::arg("isyms"))
       .def("SetOutputSymbols", &PyClass::SetOutputSymbols, py::arg("osyms"))
       .def("NumStates", &PyClass::NumStates)
@@ -1124,11 +1127,11 @@ void pybind_const_fst_impl(py::module& m, const std::string& class_name,
       .def("InputSymbols", &PyClass::InputSymbols,
            "Returns input label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("OutputSymbols", &PyClass::OutputSymbols,
            "Returns output label symbol table; return nullptr if not "
            "specified.",
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("NumStates", &PyClass::NumStates)
       .def("NumArcs", &PyClass::NumArcs, py::arg("s"))
       .def("NumInputEpsilons", &PyClass::NumInputEpsilons, py::arg("s"))

@@ -1164,7 +1164,7 @@ void pybind_kaldi_lattice(py::module& m) {
         .def("Read", &PyClass::Read, py::arg("is"),
       py::call_guard<py::gil_scoped_release>())
         .def_static("IsReadInBinary", &PyClass::IsReadInBinary)
-        .def("Value", &PyClass::Value, py::return_value_policy::reference,
+        .def("Value", &PyClass::Value, py::return_value_policy::copy,
       py::call_guard<py::gil_scoped_release>())
         .def("Clear", &PyClass::Clear);
     // TODO(fangjun): other methods can be wrapped when needed
@@ -1179,7 +1179,7 @@ void pybind_kaldi_lattice(py::module& m) {
         .def("Read", &PyClass::Read, py::arg("is"),
       py::call_guard<py::gil_scoped_release>())
         .def_static("IsReadInBinary", &PyClass::IsReadInBinary)
-        .def("Value", &PyClass::Value, py::return_value_policy::reference,
+        .def("Value", &PyClass::Value, py::return_value_policy::copy,
       py::call_guard<py::gil_scoped_release>())
         .def("Clear", &PyClass::Clear);
     // TODO(fangjun): other methods can be wrapped when needed

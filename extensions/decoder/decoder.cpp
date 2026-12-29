@@ -48,7 +48,8 @@ void pybind_decoder_biglm_faster_decoder(py::module& m) {
                      fst::DeterministicOnDemandFst<fst::StdArc> *>(),
                        py::arg("fst"),
                        py::arg("opts"),
-                       py::arg("lm_diff_fst"))
+                       py::arg("lm_diff_fst"),
+                       py::keep_alive<1, 2>(), py::keep_alive<1, 4>())
       .def("SetOptions",
         &PyClass::SetOptions,
                        py::arg("opts"))
@@ -80,7 +81,8 @@ void pybind_decoder_decodable_mapped(py::module& m) {
     decodable_mapped
       .def(py::init<const std::vector<int32> &, DecodableInterface *>(),
                        py::arg("index_map"),
-                       py::arg("d"));
+                       py::arg("d"),
+                       py::keep_alive<1, 3>());
   }
 }
 
@@ -97,9 +99,11 @@ void pybind_decoder_decodable_sum(py::module& m) {
                        py::arg("d1"),
                        py::arg("w1"),
                        py::arg("d2"),
-                       py::arg("w2"))
+                       py::arg("w2"),
+                       py::keep_alive<1, 2>(), py::keep_alive<1, 4>())
       .def(py::init<const std::vector<std::pair<DecodableInterface*, BaseFloat> > &>(),
-                       py::arg("decodables"));
+                       py::arg("decodables"),
+                       py::keep_alive<1, 2>());
   }
   {
     using PyClass = DecodableSumScaled;
@@ -114,11 +118,13 @@ void pybind_decoder_decodable_sum(py::module& m) {
                        py::arg("w1"),
                        py::arg("d2"),
                        py::arg("w2"),
-                       py::arg("scale"))
+                       py::arg("scale"),
+                       py::keep_alive<1, 2>(), py::keep_alive<1, 4>())
       .def(py::init<const std::vector<std::pair<DecodableInterface*, BaseFloat> > &,
                      BaseFloat  >(),
                        py::arg("decodables"),
-                       py::arg("scale"));
+                       py::arg("scale"),
+                       py::keep_alive<1, 2>());
   }
 }
 
@@ -651,7 +657,8 @@ void pybind_decoder_faster_decoder(py::module& m) {
     faster_decoder.def(py::init<const fst::Fst<fst::StdArc> &,
                 const FasterDecoderOptions &>(),
                        py::arg("fst"),
-                       py::arg("config"))
+                       py::arg("config"),
+                       py::keep_alive<1, 2>())
       .def("SetOptions",
         &PyClass::SetOptions,
                        py::arg("config"))
@@ -714,7 +721,8 @@ void pybind_decoder_lattice_biglm_faster_decoder(py::module& m) {
       fst::DeterministicOnDemandFst<fst::StdArc> *>(),
                        py::arg("fst"),
                        py::arg("config"),
-                       py::arg("lm_diff_fst"))
+                       py::arg("lm_diff_fst"),
+                       py::keep_alive<1, 2>(), py::keep_alive<1, 4>())
       .def("SetOptions",
         &PyClass::SetOptions,
                        py::arg("config"))
@@ -779,7 +787,8 @@ void pybind_decoder_lattice_faster_online_decoder(py::module& m) {
     lattice_faster_online_decoder.def(py::init<const fst::StdFst &,
                                 const LatticeFasterDecoderConfig &>(),
                        py::arg("fst"),
-                       py::arg("config"))
+                       py::arg("config"),
+                       py::keep_alive<1, 2>())
           .def(py::init<const LatticeFasterDecoderConfig &,
                                 fst::StdFst *>(),
                        py::arg("config"),
@@ -889,7 +898,8 @@ void pybind_decoder_lattice_incremental_decoder(py::module& m) {
     lattice_incremental_determinizer.def(py::init<const TransitionInformation &,
       const LatticeIncrementalDecoderConfig &>(),
           py::arg("trans_model"),
-          py::arg("config"))
+          py::arg("config"),
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
       .def("Init",
         &PyClass::Init)
       .def("GetDeterminizedLattice",
@@ -972,12 +982,14 @@ void pybind_decoder_lattice_incremental_decoder(py::module& m) {
                                const LatticeIncrementalDecoderConfig &>(),
           py::arg("fst"),
           py::arg("trans_model"),
-          py::arg("config"))
+          py::arg("config"),
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
           .def(py::init<const LatticeIncrementalDecoderConfig &,
                                fst::StdFst *, const TransitionInformation &>(),
           py::arg("config"),
           py::arg("fst"),
-          py::arg("trans_model"))
+          py::arg("trans_model"),
+          py::keep_alive<1, 4>())
       .def("SetOptions",
         &PyClass::SetOptions,
           py::arg("config"))
@@ -1106,12 +1118,14 @@ void pybind_decoder_lattice_incremental_online_decoder(py::module& m) {
                                const LatticeIncrementalDecoderConfig &>(),
           py::arg("fst"),
           py::arg("trans_model"),
-          py::arg("config"))
+          py::arg("config"),
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
           .def(py::init<const LatticeIncrementalDecoderConfig &,
                                fst::StdFst *, const TransitionInformation &>(),
           py::arg("config"),
           py::arg("fst"),
-          py::arg("trans_model"))
+          py::arg("trans_model"),
+          py::keep_alive<1, 4>())
       .def("GetBestPath",
            [](const PyClass& decoder,
               bool use_final_probs = true) -> std::pair<bool, Lattice> {
@@ -1194,7 +1208,8 @@ void pybind_decoder_lattice_simple_decoder(py::module& m) {
     lattice_simple_decoder.def(py::init<const fst::Fst<fst::StdArc> &,
                        const LatticeSimpleDecoderConfig &>(),
           py::arg("fst"),
-          py::arg("c"))
+          py::arg("c"),
+          py::keep_alive<1, 2>())
       .def("GetOptions",
         &PyClass::GetOptions)
       .def("Decode",
@@ -1290,7 +1305,8 @@ void pybind_decoder_simple_decoder(py::module& m) {
           "for more information.");
     simple_decoder.def(py::init<const fst::Fst<fst::StdArc> &, BaseFloat >(),
           py::arg("fst"),
-          py::arg("beam"))
+          py::arg("beam"),
+          py::keep_alive<1, 2>())
       .def("Decode",
         &PyClass::Decode,
         "Decode this utterance. "
@@ -1349,7 +1365,8 @@ void pybind_decodable_matrix_scale_mapped(py::module& m) {
                     BaseFloat>(),
            "This constructor creates an object that will not delete 'likes' "
            "when done.",
-           py::arg("tm"), py::arg("likes"), py::arg("scale"))
+           py::arg("tm"), py::arg("likes"), py::arg("scale"),
+           py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
       // TODO(fangjun): how to wrap the constructor taking the ownership of
       // likes??
       ;
@@ -1376,7 +1393,8 @@ void pybind_decodable_matrix_mapped(py::module& m) {
   the frame_offset is the frame the row 0 of 'likes' corresponds to, would be
   greater than one if this is not the first chunk of likelihoods.
                     )doc",
-           py::arg("tm"), py::arg("likes"), py::arg("frame_offset") = 0)
+           py::arg("tm"), py::arg("likes"), py::arg("frame_offset") = 0,
+           py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
       // TODO(fangjun): how to wrap the constructor taking the ownership of
       // the likes??
       ;
@@ -1398,7 +1416,8 @@ void pybind_decodable_matrix_mapped_offset(py::module& m) {
    with a different interface where you are expected to re-construct the
    object each time you want to decode.
       )doc")
-      .def(py::init<const TransitionModel&>(), py::arg("tm"))
+      .def(py::init<const TransitionModel&>(), py::arg("tm"),
+           py::keep_alive<1, 2>())
       .def("FirstAvailableFrame", &PyClass::FirstAvailableFrame,
            "this is not part of the generic Decodable interface.")
       .def("AcceptLoglikes", &PyClass::AcceptLoglikes,
@@ -1418,7 +1437,8 @@ void pybind_decodable_matrix_scaled(py::module& m) {
   using PyClass = DecodableMatrixScaled;
   py::class_<PyClass, DecodableInterface>(m, "DecodableMatrixScaled")
       .def(py::init<const Matrix<BaseFloat>&, BaseFloat>(), py::arg("likes"),
-           py::arg("scale"));
+           py::arg("scale"),
+           py::keep_alive<1, 2>());
 }
 
 template <typename FST>
@@ -1514,11 +1534,12 @@ void pybind_lattice_faster_decoder_impl(
       .def(py::init<const FST&, const LatticeFasterDecoderConfig&>(),
            "Instantiate this class once for each thing you have to decode. "
            "This version of the constructor does not take ownership of 'fst'.",
-           py::arg("fst"), py::arg("config"))
+           py::arg("fst"), py::arg("config"),
+           py::keep_alive<1, 2>())
       // TODO(fangjun): how to wrap the constructor taking the ownership of fst
       .def("SetOptions", &PyClass::SetOptions, py::arg("config"))
       .def("GetOptions", &PyClass::GetOptions,
-           py::return_value_policy::reference)
+           py::return_value_policy::reference_internal)
       .def("Decode", &PyClass::Decode,
            "Decodes until there are no more frames left in the 'decodable' "
            "object..\n"
@@ -1707,7 +1728,8 @@ void pybind_training_graph_compiler(py::module &m) {
                        py::arg("ctx_dep"),
                        py::arg("lex_fst"),
                        py::arg("disambig_syms"),
-                       py::arg("opts"))
+                       py::arg("opts"),
+                       py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
           .def(py::init([](const TransitionModel &trans_model, const ContextDependency &ctx_dep,
                 const std::string lex_rxfilename, const std::vector<int32> &disambig_syms,
                 const TrainingGraphCompilerOptions &opts){
@@ -1715,7 +1737,8 @@ void pybind_training_graph_compiler(py::module &m) {
                     TrainingGraphCompiler *gc = new TrainingGraphCompiler(trans_model, ctx_dep, lex_fst, disambig_syms, opts);
                     return gc;
           }),
-           py::return_value_policy::take_ownership)
+           py::return_value_policy::take_ownership,
+           py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
         .def("CompileGraph",
                &PyClass::CompileGraph,
                "CompileGraph compiles a single training graph its input is a "

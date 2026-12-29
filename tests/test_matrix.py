@@ -65,3 +65,35 @@ def test_sub_views_keep_their_buffer_alive():
     np.zeros(1000, dtype=np.float32)  # reuse freed memory, if any
     assert np.array_equal(view.numpy(), np.arange(6).reshape(2, 3))
     assert np.array_equal(vector.numpy(), np.arange(4))
+
+
+def test_sub_views_keep_their_matrix_alive():
+    import gc
+
+    from _kalpy.matrix import DoubleMatrix, DoubleSubVector, FloatSubMatrix, FloatSubVector
+
+    # large enough for the freed memory to be overwritten or unmapped
+    data = np.arange(300000).reshape(300, 1000)
+    sub_matrix = FloatSubMatrix(FloatMatrix(data), 1, 200, 2, 900)
+    float_row = FloatSubVector(FloatMatrix(data), 3)
+    double_row = DoubleSubVector(DoubleMatrix(data), 3)
+    views = []
+    for matrix_type in (FloatMatrix, DoubleMatrix):
+        views.append((matrix_type(data).Row(3), data[3]))
+        views.append((matrix_type(data).Range(1, 200, 2, 900), data[1:201, 2:902]))
+        views.append((matrix_type(data).RowRange(1, 200), data[1:201]))
+        views.append((matrix_type(data).ColRange(2, 900), data[:, 2:902]))
+    gc.collect()
+    others = [FloatMatrix(300, 1000), FloatMatrix(300, 1000), DoubleMatrix(300, 1000)]
+    assert np.array_equal(sub_matrix.numpy(), data[1:201, 2:902])
+    assert np.array_equal(float_row.numpy(), data[3])
+    assert np.array_equal(double_row.numpy(), data[3])
+    for view, expected in views:
+        assert np.array_equal(view.numpy(), expected)
+    del others
+
+    # still views, not copies
+    matrix = FloatMatrix(data)
+    FloatSubMatrix(matrix, 0, 2, 0, 2).SetZero()
+    assert np.all(matrix.numpy()[:2, :2] == 0)
+    assert matrix.numpy()[2, 2] == data[2, 2]
