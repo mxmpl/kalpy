@@ -73,7 +73,8 @@ class LdaStatsAccumulator:
         file_name = str(file_name)
         self.accumulate_stats(feature_archive, alignment_archive)
         ko = Output(file_name, True)
-        self.lda.Write(ko.Steam(), True)
+        self.lda.Write(ko.Stream(), True)
+        ko.Close()
         logger.info("Written statistics.")
 
 
@@ -144,5 +145,6 @@ class MlltStatsAccumulator:
         file_name = str(file_name)
         self.accumulate_stats(feature_archive, alignment_archive)
         ko = Output(file_name, True)
-        self.mllt_accs.Write(ko.Steam(), True)
+        self.mllt_accs.Write(ko.Stream(), True)
+        ko.Close()
         logger.info(f"Written accs.")

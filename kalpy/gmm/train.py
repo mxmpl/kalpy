@@ -83,8 +83,8 @@ class GmmStatsAccumulator:
         file_name = str(file_name)
         self.accumulate_stats(feature_archive, alignment_archive)
         ko = Output(file_name, True)
-        self.transition_accs.Write(ko.Steam(), True)
-        self.gmm_accs.Write(ko.Steam(), True)
+        self.transition_accs.Write(ko.Stream(), True)
+        self.gmm_accs.Write(ko.Stream(), True)
         ko.Close()
         logger.info("Written accs.")
 
@@ -106,9 +106,10 @@ class TreeStatsAccumulator:
         self.tree_stats_opts.context_width = context_width
         self.tree_stats_opts.central_position = central_position
         self.tree_stats_info = hmm.AccumulateTreeStatsInfo(self.tree_stats_opts)
-        self.tree_stats_info.ci_phones = context_independent_symbols
+        if context_independent_symbols:
+            self.tree_stats_info.ci_phones = context_independent_symbols
         if phone_map:
-            self.tree_stats_info.ci_phones = phone_map
+            self.tree_stats_info.phone_map = phone_map
         self.tree_stats = {}
         self.callback_frequency = 100
 
@@ -153,7 +154,7 @@ class TreeStatsAccumulator:
         file_name = str(file_name)
         self.accumulate_stats(feature_archive, alignment_archive)
         ko = Output(file_name, True)
-        tree.WriteBuildTreeStats(ko.Steam(), True, [x for x in self.tree_stats.items()])
+        tree.WriteBuildTreeStats(ko.Stream(), True, [x for x in self.tree_stats.items()])
         ko.Close()
         logger.info("Written tree stats.")
 
@@ -222,7 +223,7 @@ class TwoFeatsStatsAccumulator:
         file_name = str(file_name)
         self.accumulate_stats(first_feature_archive, second_feature_archive, alignment_archive)
         ko = Output(file_name, True)
-        self.transition_accs.Write(ko.Steam(), True)
-        self.gmm_accs.Write(ko.Steam(), True)
+        self.transition_accs.Write(ko.Stream(), True)
+        self.gmm_accs.Write(ko.Stream(), True)
         ko.Close()
         logger.info("Written accs.")

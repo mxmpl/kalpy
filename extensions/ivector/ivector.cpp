@@ -165,7 +165,7 @@ void pybind_ivector_extractor(py::module &m) {
                 p.use_weights);
         },
         [](py::tuple t) { // __setstate__
-            if (t.size() != 2)
+            if (t.size() != 3)
                 throw std::runtime_error("Invalid state!");
 
             /* Create a new C++ instance */
@@ -174,7 +174,7 @@ void pybind_ivector_extractor(py::module &m) {
             /* Assign any additional state */
             opts.ivector_dim = t[0].cast<int>();
             opts.num_iters = t[1].cast<int>();
-            opts.use_weights = t[1].cast<bool>();
+            opts.use_weights = t[2].cast<bool>();
 
             return opts;
         }
@@ -586,7 +586,7 @@ void pybind_logistic_regression(py::module &m) {
             opts.max_steps = t[0].cast<int32>();
             opts.mix_up = t[1].cast<int32>();
             opts.normalizer = t[2].cast<double>();
-            opts.power = t[2].cast<double>();
+            opts.power = t[3].cast<double>();
 
             return opts;
         }

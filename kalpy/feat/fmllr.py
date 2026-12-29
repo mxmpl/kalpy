@@ -1,6 +1,7 @@
 """Classes for computing fMLLR transforms"""
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import threading
@@ -132,13 +133,10 @@ class FmllrComputer:
                         )
                     if callback is not None and num_done % self.callback_frequency == 0:
                         callback(self.callback_frequency)
-                if self.thread_lock is not None:
-                    self.thread_lock.acquire()
-                trans, impr, spk_tot_t = spk_stats.compute_transform(
-                    self.acoustic_model, fmllr_options
-                )
-                if self.thread_lock is not None:
-                    self.thread_lock.release()
+                with self.thread_lock or contextlib.nullcontext():
+                    trans, impr, spk_tot_t = spk_stats.compute_transform(
+                        self.acoustic_model, fmllr_options
+                    )
                 if spk_tot_t:
                     logger.debug(
                         f"For speaker {spk}, auxf-impr from fMLLR is {impr/spk_tot_t}, over {spk_tot_t} frames."
@@ -150,7 +148,6 @@ class FmllrComputer:
                     logger.debug(f"Skipping speaker {spk} due to no data")
         else:
             for utterance_id, feats in feature_archive:
-
                 try:
                     alignment = alignment_archive[utterance_id]
                 except KeyError:
@@ -165,10 +162,12 @@ class FmllrComputer:
                 spk_stats = transform.FmllrDiagGmmAccs(am_dim)
                 if use_alignment:
                     spk_stats.accumulate_from_alignment(
+                        self.alignment_transition_model,
+                        self.alignment_acoustic_model,
                         self.transition_model,
                         self.acoustic_model,
                         feats,
-                        alignment,
+                        alignment.alignment,
                         silence_set,
                         self.silence_weight,
                         rand_prune=rand_prune,
@@ -177,6 +176,8 @@ class FmllrComputer:
                     )
                 else:
                     spk_stats.accumulate_from_lattice(
+                        self.alignment_transition_model,
+                        self.alignment_acoustic_model,
                         self.transition_model,
                         self.acoustic_model,
                         feats,
@@ -188,9 +189,12 @@ class FmllrComputer:
                         distributed=self.weight_distribute,
                         two_models=self.two_models,
                     )
-                trans = transform.compute_fmllr_transform(
-                    spk_stats, self.acoustic_model.Dim(), fmllr_options
-                )
+                with self.thread_lock or contextlib.nullcontext():
+                    trans, impr, utt_tot_t = spk_stats.compute_transform(
+                        self.acoustic_model, fmllr_options
+                    )
+                tot_impr += impr
+                tot_t += utt_tot_t
                 num_done += 1
 
                 yield utterance_id, trans

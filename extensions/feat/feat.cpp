@@ -935,6 +935,10 @@ void init_feat(py::module &_m) {
         ){
           py::gil_scoped_release gil_release;
 
+            if (voiced.Dim() != feat.NumRows())
+              throw std::invalid_argument(
+                "Mismatch in number of frames: " + std::to_string(feat.NumRows()) +
+                " for features and " + std::to_string(voiced.Dim()) + " for VAD");
             int32 dim = 0;
         for (int32 i = 0; i < voiced.Dim(); i++)
             if (voiced(i) != 0.0)

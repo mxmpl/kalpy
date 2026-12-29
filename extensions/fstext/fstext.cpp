@@ -1684,11 +1684,11 @@ void init_fstext(py::module &_m) {
             /* Return a tuple that fully encodes the state of the object */
             return py::make_tuple(
                 p.connect,
-                p.filter_type,
-                p.table_match_type);
+                static_cast<int>(p.filter_type),
+                static_cast<int>(p.table_match_type));
         },
         [](py::tuple t) { // __setstate__
-            if (t.size() != 2)
+            if (t.size() != 3)
                 throw std::runtime_error("Invalid state!");
 
             /* Create a new C++ instance */
@@ -1696,8 +1696,8 @@ void init_fstext(py::module &_m) {
 
             /* Assign any additional state */
             opts.connect = t[0].cast<bool>();
-            opts.filter_type = t[1].cast<ComposeFilter>();
-            opts.table_match_type = t[2].cast<MatchType>();
+            opts.filter_type = static_cast<ComposeFilter>(t[1].cast<int>());
+            opts.table_match_type = static_cast<MatchType>(t[2].cast<int>());
 
             return opts;
         }
