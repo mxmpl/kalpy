@@ -1051,7 +1051,10 @@ void pybind_context_dep(py::module& m) {
         "of actually using them, we do not put any training code into the ContextDependency class.");
 
     context_dependency.def(py::init<>())
-      .def(py::init<int32, int32, EventMap *>(), py::arg("N"),
+      // ContextDependency deletes to_pdf: give it its own copy
+      .def(py::init([](int32 N, int32 P, const EventMap &to_pdf) {
+             return new ContextDependency(N, P, to_pdf.Copy());
+           }), py::arg("N"),
            py::arg("P"), py::arg("to_pdf"))
            .def(py::init([](std::string file_path){
                   auto ctx_dep = std::make_unique<ContextDependency>();

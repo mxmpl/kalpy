@@ -452,11 +452,11 @@ void pybind_decodable_am_diag_gmm(py::module& m) {
           py::arg("scale"),
           py::arg("log_sum_exp_prune") = -1.0,
           py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
-      .def(py::init<const AmDiagGmm &,
-                    const TransitionModel &,
-                    BaseFloat,
-                    BaseFloat,
-                    Matrix<BaseFloat> *>(),
+      // The decodable deletes feats: give it its own copy
+      .def(py::init([](const AmDiagGmm &am, const TransitionModel &tm, BaseFloat scale,
+                       BaseFloat log_sum_exp_prune, const Matrix<BaseFloat> &feats) {
+            return new PyClass(am, tm, scale, log_sum_exp_prune, new Matrix<BaseFloat>(feats));
+          }),
           py::arg("am"),
           py::arg("tm"),
           py::arg("scale"),

@@ -1,16 +1,17 @@
 """Tests that no binding refers to memory that Python can free or that Kaldi reuses"""
 
 import gc
+import sys
 import weakref
 
 import numpy as np
 import pytest
 
-from _kalpy import decoder, feat, fstext, gmm, ivector, lat, matrix, util
+from _kalpy import decoder, feat, fstext, gmm, ivector, lat, lm, matrix, tree, util
 from _kalpy.matrix import DoubleVector, FloatMatrix
 from kalpy.data import MatrixArchive
 from kalpy.feat.data import FeatureArchive
-from kalpy.gmm.utils import read_gmm_model
+from kalpy.gmm.utils import read_gmm_model, read_tree
 
 
 def _fst():
@@ -223,3 +224,193 @@ def test_archive_values_are_copies(archive, archive_type, extension):
     assert np.array_equal(first.numpy(), data["a"])
     assert np.array_equal(second.numpy(), data["b"])
     del others
+
+
+def _numbered_fst(num_states=5):
+    fst = fstext.VectorFst()
+    for _ in range(num_states):
+        fst.AddState()
+    fst.SetStart(0)
+    return fst
+
+
+def _delete_and_check(objects, fst):
+    """Deleting objects that were given the FST must leave it usable, and freed only once"""
+    objects.clear()
+    gc.collect()
+    others = [_numbered_fst(7) for _ in range(100)]
+    assert fst.NumStates() == 5
+    del fst
+    gc.collect()
+    del others
+
+
+def test_decoders_copy_their_fst(mono_model_path):
+    transition_model, _ = read_gmm_model(mono_model_path)
+    fst = _numbered_fst()
+    incremental_config = decoder.LatticeIncrementalDecoderConfig()
+    objects = [
+        decoder.LatticeFasterOnlineDecoder(decoder.LatticeFasterDecoderConfig(), fst),
+        decoder.LatticeIncrementalDecoder(incremental_config, fst, transition_model),
+        decoder.LatticeIncrementalOnlineDecoder(incremental_config, fst, transition_model),
+    ]
+    _delete_and_check(objects, fst)
+
+
+def test_training_graph_compiler_copies_its_fst(mono_model_path, mono_tree_path):
+    transition_model, _ = read_gmm_model(mono_model_path)
+    fst = _numbered_fst()
+    options = decoder.TrainingGraphCompilerOptions()
+    objects = [
+        decoder.TrainingGraphCompiler(
+            transition_model, read_tree(mono_tree_path), fst, [], options
+        )
+        for _ in range(2)
+    ]
+    _delete_and_check(objects, fst)
+
+
+def test_gmm_decodable_copies_its_features(mono_model_path):
+    transition_model, acoustic_model = read_gmm_model(mono_model_path)
+    data = np.random.default_rng(0).standard_normal((20, acoustic_model.Dim()))
+    features = FloatMatrix(data)
+    expected = gmm.DecodableAmDiagGmmScaled(acoustic_model, transition_model, features, 0.1)
+    decodable = gmm.DecodableAmDiagGmmScaled(acoustic_model, transition_model, 0.1, -1.0, features)
+    assert decodable.LogLikelihood(3, 1) == expected.LogLikelihood(3, 1)
+    del decodable, expected
+    gc.collect()
+    assert np.array_equal(features.numpy(), data.astype(np.float32))
+
+
+def test_context_dependency_copies_its_map(tmp_path):
+    path = tmp_path / "map"
+    path.write_text("CE 5 ")
+    stream = util.Input()
+    stream.Open(str(path))
+    event_map = tree.EventMap.Read(stream.Stream(), False)
+    trees = [tree.ContextDependency(3, 1, event_map) for _ in range(2)]
+    assert trees[0].NumPdfs() == 6
+    del trees[0]
+    gc.collect()
+    assert trees[0].NumPdfs() == 6
+    del trees, event_map
+    gc.collect()
+
+
+def test_arpa_compiler_fst():
+    compiler = lm.ArpaLmCompiler(lm.ArpaParseOptions(), 0, None)
+    ref = weakref.ref(compiler)
+    fst = compiler.MutableFst()
+    del compiler
+    gc.collect()
+    assert ref() is not None
+    assert fst.NumStates() == 0
+    del fst
+    gc.collect()
+    assert ref() is None
+
+
+def test_read_fsts_are_owned_by_python(tmp_path):
+    fst = _numbered_fst()
+    path = str(tmp_path / "fst")
+    fst.Write(path)
+
+    read = [
+        fstext.VectorFst.from_string(fst.write_to_string()),
+        fstext.VectorFst.Read(path),
+        fstext.ReadFstKaldi(path),
+        fstext.ReadFstKaldiGeneric(path),
+    ]
+    read.append(fstext.CastOrConvertToVectorFst(read[-1]))
+    const_fst = fstext.ConstFst(fst)
+    read.append(fstext.ConstFst.from_string(const_fst.write_to_string()))
+    read.append(fstext.CastOrConvertToVectorFst(const_fst))
+    assert all(isinstance(x, fstext.VectorFst) for x in read[:5] + read[6:])
+    for i in range(len(read)):
+        assert all(x.NumStates() == 5 for x in read)
+        del read[0]
+        gc.collect()
+    assert const_fst.NumStates() == 5
+
+
+def test_read_fsts_are_freed():
+    resource = pytest.importorskip("resource")
+    fst = _numbered_fst(100000)
+    data = fst.write_to_string()
+    size = len(data)
+
+    def peak():
+        """Peak memory in bytes"""
+        unit = 1 if sys.platform == "darwin" else 1024
+        return unit * resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+
+    for _ in range(5):
+        fstext.VectorFst.from_string(data)
+    before = peak()
+    for _ in range(100):
+        fstext.VectorFst.from_string(data)
+    # leaking them would take at least 100 times the size of the serialized FST
+    assert peak() - before < 20 * size
+
+
+def _epsilon_fst():
+    """0 -1-> 1 -eps-> 2, 2 being final"""
+    pynini = pytest.importorskip("pynini")
+    fst = pynini.Fst()
+    fst.add_states(3)
+    fst.set_start(0)
+    fst.set_final(2)
+    one = pynini.Weight.one(fst.weight_type())
+    fst.add_arc(0, pynini.Arc(1, 1, one, 1))
+    fst.add_arc(1, pynini.Arc(0, 0, one, 2))
+    return fst
+
+
+def test_rm_eps_local_in_place():
+    results = []
+    for use_log in (False, True):
+        fst = fstext.VectorFst.from_string(_epsilon_fst().write_to_string())
+        fstext.fst_rm_eps_local(fst, use_log=use_log)
+        gc.collect()
+        results.append((fst.NumStates(), sum(fst.NumArcs(s) for s in range(fst.NumStates()))))
+        del fst
+        gc.collect()
+    assert results[0] == results[1] == (2, 1)
+
+
+def test_kalpy_training_graph_compiler(mono_model_path, mono_tree_path, dictionary_path):
+    pytest.importorskip("pynini")
+    from kalpy.decoder.training_graphs import TrainingGraphCompiler
+    from kalpy.fstext.lexicon import LexiconCompiler
+
+    lexicon = LexiconCompiler(position_dependent_phones=False)
+    lexicon.load_pronunciations(dictionary_path)
+    text = "this is the acoustic corpus"
+
+    def compile_fst(compiler, **kwargs):
+        return compiler.compile_fst(text, **kwargs).write_to_string()
+
+    compiler = TrainingGraphCompiler(mono_model_path, mono_tree_path, lexicon)
+    interjections = {"interjection_words": ["um"]}
+    first = compile_fst(compiler, **interjections)
+    graph = compile_fst(compiler)
+    # the Kaldi compiler, created for the previous graph, doesn't modify the lexicon FST
+    assert compile_fst(compiler, **interjections) == first
+    del compiler
+    gc.collect()
+
+    class KaldiLexicon:
+        """Gives a VectorFst instead of a pynini one"""
+
+        fst = fstext.VectorFst.from_pynini(lexicon.fst)
+        disambiguation = lexicon.disambiguation
+        word_table = lexicon.word_table
+
+        def __getattr__(self, name):
+            return getattr(lexicon, name)
+
+    for _ in range(2):
+        compiler = TrainingGraphCompiler(mono_model_path, mono_tree_path, KaldiLexicon())
+        assert compile_fst(compiler) == graph
+        del compiler
+        gc.collect()

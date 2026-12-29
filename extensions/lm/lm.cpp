@@ -90,7 +90,8 @@ void pybind_lm_arpa_lm_compiler(py::module &m) {
                         py::arg("symbols"),
                         py::keep_alive<1, 4>())
       .def("Fst", &PyClass::Fst)
-      .def("MutableFst", &PyClass::MutableFst);
+      .def("MutableFst", &PyClass::MutableFst,
+           py::return_value_policy::reference_internal);
   }
 }
 

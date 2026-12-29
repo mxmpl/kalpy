@@ -789,8 +789,10 @@ void pybind_decoder_lattice_faster_online_decoder(py::module& m) {
                        py::arg("fst"),
                        py::arg("config"),
                        py::keep_alive<1, 2>())
-          .def(py::init<const LatticeFasterDecoderConfig &,
-                                fst::StdFst *>(),
+          // The decoder deletes fst: give it its own copy
+          .def(py::init([](const LatticeFasterDecoderConfig &config, const fst::StdFst &fst) {
+                         return new PyClass(config, fst.Copy());
+                       }),
                        py::arg("config"),
                        py::arg("fst"))
       .def("GetBestPath",
@@ -984,8 +986,11 @@ void pybind_decoder_lattice_incremental_decoder(py::module& m) {
           py::arg("trans_model"),
           py::arg("config"),
           py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
-          .def(py::init<const LatticeIncrementalDecoderConfig &,
-                               fst::StdFst *, const TransitionInformation &>(),
+          // The decoder deletes fst: give it its own copy
+          .def(py::init([](const LatticeIncrementalDecoderConfig &config, const fst::StdFst &fst,
+                           const TransitionInformation &trans_model) {
+            return new PyClass(config, fst.Copy(), trans_model);
+          }),
           py::arg("config"),
           py::arg("fst"),
           py::arg("trans_model"),
@@ -1120,8 +1125,11 @@ void pybind_decoder_lattice_incremental_online_decoder(py::module& m) {
           py::arg("trans_model"),
           py::arg("config"),
           py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
-          .def(py::init<const LatticeIncrementalDecoderConfig &,
-                               fst::StdFst *, const TransitionInformation &>(),
+          // The decoder deletes fst: give it its own copy
+          .def(py::init([](const LatticeIncrementalDecoderConfig &config, const fst::StdFst &fst,
+                           const TransitionInformation &trans_model) {
+            return new PyClass(config, fst.Copy(), trans_model);
+          }),
           py::arg("config"),
           py::arg("fst"),
           py::arg("trans_model"),
@@ -1721,9 +1729,13 @@ void pybind_training_graph_compiler(py::module &m) {
      py::class_<PyClass>(
       m, "TrainingGraphCompiler",
       "TrainingGraphCompiler")
-        .def(py::init<const TransitionModel &, const ContextDependency &,
-                fst::VectorFst<fst::StdArc> *, const std::vector<int32> &,
-                const TrainingGraphCompilerOptions &>(),
+        // The compiler modifies and deletes lex_fst: give it its own copy
+        .def(py::init([](const TransitionModel &trans_model, const ContextDependency &ctx_dep,
+                const fst::VectorFst<fst::StdArc> &lex_fst, const std::vector<int32> &disambig_syms,
+                const TrainingGraphCompilerOptions &opts){
+                    return new TrainingGraphCompiler(trans_model, ctx_dep, lex_fst.Copy(),
+                                                     disambig_syms, opts);
+          }),
                        py::arg("trans_model"),
                        py::arg("ctx_dep"),
                        py::arg("lex_fst"),

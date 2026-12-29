@@ -874,7 +874,7 @@ void pybind_vector_fst_impl(py::module& m, const std::string& class_name,
                   "empty "
                   "filename reads from standard input.",
                   py::arg("source"),
-                  py::return_value_policy::reference,
+                  py::return_value_policy::take_ownership,
                   py::call_guard<py::gil_scoped_release>())
       .def("Write",
            // clang-format off
@@ -919,7 +919,7 @@ void pybind_vector_fst_impl(py::module& m, const std::string& class_name,
             return f;
       },
             py::arg("fst"),
-           py::return_value_policy::reference)
+           py::return_value_policy::take_ownership)
       .def("write_to_string", [](const PyClass& f){
              std::ostringstream os;
              fst::FstWriteOptions opts;
@@ -938,7 +938,7 @@ void pybind_vector_fst_impl(py::module& m, const std::string& class_name,
             return f;
       },
             py::arg("bytes"),
-           py::return_value_policy::reference)
+           py::return_value_policy::take_ownership)
       .def(py::pickle(
         [](const PyClass &f) { // __getstate__
             /* Return a tuple that fully encodes the state of the object */
@@ -1045,7 +1045,7 @@ void pybind_lattice_fst_impl(py::module& m, const std::string& class_name,
                   "empty "
                   "source reads from standard input.",
                   py::arg("source"),
-                  py::return_value_policy::reference,
+                  py::return_value_policy::take_ownership,
                   py::call_guard<py::gil_scoped_release>())
       .def("Write",
            // clang-format off
@@ -1107,7 +1107,7 @@ void pybind_lattice_fst_impl(py::module& m, const std::string& class_name,
             return f;
       },
             py::arg("bytes"),
-           py::return_value_policy::reference);
+           py::return_value_policy::take_ownership);
 }
 
 template <typename A>
@@ -1157,7 +1157,7 @@ void pybind_const_fst_impl(py::module& m, const std::string& class_name,
                   "empty "
                   "source reads from standard input.",
                   py::arg("source"),
-                  py::return_value_policy::reference,
+                  py::return_value_policy::take_ownership,
                   py::call_guard<py::gil_scoped_release>())
       .def("Write",
            // clang-format off
@@ -1198,7 +1198,7 @@ void pybind_const_fst_impl(py::module& m, const std::string& class_name,
             return f;
       },
             py::arg("bytes"),
-           py::return_value_policy::reference);
+           py::return_value_policy::take_ownership);
 }
 
 void pybind_fst_symbol_table(py::module& m);
