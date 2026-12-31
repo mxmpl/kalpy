@@ -40,7 +40,6 @@ Related fixes:
 ### Matrices and vectors from numpy
 
 - `FloatMatrix`, `DoubleMatrix`, `FloatVector` and `DoubleVector` can be constructed directly from a numpy array, of any dtype and memory layout. The data is copied. Vectors also accept lists; an int is still a size.
-- `from_numpy` on matrices raises a `ValueError` when the array is not 2-dimensional or has a single zero dimension. It used to hit a `KALDI_ASSERT`, which aborts the process.
 
 ### Behavior changes
 
