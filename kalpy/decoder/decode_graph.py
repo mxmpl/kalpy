@@ -1,4 +1,5 @@
 """Classes for generating training graphs"""
+
 import logging
 import os
 import pathlib
@@ -7,6 +8,7 @@ import typing
 
 from _kalpy.decoder import TrainingGraphCompilerOptions
 from _kalpy.fstext import (
+    AddSelfLoops,
     ConstFst,
     SymbolTable,
     VectorFst,
@@ -261,6 +263,12 @@ class DecodeGraphCompiler:
         """
         g_fst = self.compile_g_fst(arpa_path)
         l_fst = pynini_to_kaldi(self.lexicon_compiler.fst)
+        AddSelfLoops(
+            l_fst,
+            [self.lexicon_compiler.phone_table.find("#0")],
+            [self.lexicon_compiler.word_table.find("#0")],
+        )
+        fst_arc_sort(l_fst, sort_type="olabel")
         lg_fst = fst_table_compose(l_fst, g_fst)
         fst_determinize_star(lg_fst, use_log=True)
         fst_minimize_encoded(lg_fst)

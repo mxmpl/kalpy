@@ -8,7 +8,9 @@ pytest.importorskip(
 from kalpy.data import KaldiMapping
 from kalpy.decoder.decode_graph import DecodeGraphCompiler
 from kalpy.feat.data import FeatureArchive
+from kalpy.fstext._pynini import pynini, pywrapfst
 from kalpy.fstext.lexicon import LexiconCompiler
+from kalpy.fstext.utils import kaldi_to_pynini
 from kalpy.gmm.data import AlignmentArchive, LatticeArchive
 from kalpy.gmm.decode import GmmDecoder
 from kalpy.lm.rescore import LmRescorer
@@ -36,6 +38,16 @@ def test_decode(mono_tree_path, mono_model_path, dictionary_path, mono_temp_dir,
         assert alignment.per_frame_likelihoods.numpy().shape[0] == 2672
         ctm = alignment.generate_ctm(aligner.transition_model, lc.phone_table)
         assert len(ctm) > 0
+
+
+@pytest.mark.parametrize("text", ["the acoustic corpus", "corpus acoustic", "errors the speech"])
+def test_lm_backoff(mono_tree_path, mono_model_path, dictionary_path, lm_path, text):
+    """The graph accepts words in any order, not only the n-grams of the language model"""
+    lc = LexiconCompiler(position_dependent_phones=False, disambiguation=True)
+    lc.load_pronunciations(dictionary_path)
+    gc = DecodeGraphCompiler(mono_model_path, mono_tree_path, lc, arpa_path=lm_path)
+    words = pynini.accep(text, token_type=lc.word_table)
+    assert pywrapfst.compose(kaldi_to_pynini(gc.hclg_fst), words).num_states() > 0
 
 
 @pytest.mark.order(3)
