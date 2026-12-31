@@ -11,10 +11,13 @@ This PR binds Kaldi's `feat/mel-computations.h` in `_kalpy.feat`. It only adds b
 
 ### Errors
 
-`Compute`, `ComputeLpc` and `lpc2cepstrum` raise a `ValueError` on wrong dimensions.
-Kaldi only checks dimensions with `KALDI_ASSERT`, if at all. It is compiled out of release builds such as conda-forge's, where wrong dimensions would access memory out of bounds.
+Kaldi checks many arguments only with `KALDI_ASSERT`, which is compiled out of release builds (conda-forge's and the wheels').
+The bindings raise a `ValueError` instead of accessing memory out of bounds or silently giving wrong results:
 
-The other arguments are not checked by the bindings. Errors raised by Kaldi itself (fewer than 3 bins, bad `low_freq`/`high_freq` or VTLN options) are a `RuntimeError` in Python. As with `Fbank` or `Mfcc`, a `num_bins` too large for the window size is not detected in release builds.
+- `MelBanks`: window too small, and empty mel bins (`num_bins` too large).
+- `Compute`, `ComputeLpc` and `lpc2cepstrum`: wrong dimensions.
+
+Errors raised by Kaldi itself (fewer than 3 bins, bad `low_freq`/`high_freq` or VTLN options) are a `RuntimeError` in Python.
 
 ### Tests
 
