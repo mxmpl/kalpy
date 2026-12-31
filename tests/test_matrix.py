@@ -56,15 +56,27 @@ def test_numpy_constructors():
 
 def test_sub_views_keep_their_buffer_alive():
     import gc
+    import weakref
 
-    from _kalpy.matrix import FloatSubMatrix, FloatSubVector
+    from _kalpy.matrix import DoubleSubMatrix, DoubleSubVector, FloatSubMatrix, FloatSubVector
 
-    view = FloatSubMatrix(np.arange(6, dtype=np.float32).reshape(2, 3))
-    vector = FloatSubVector(np.arange(4, dtype=np.float32))
-    gc.collect()
-    np.zeros(1000, dtype=np.float32)  # reuse freed memory, if any
-    assert np.array_equal(view.numpy(), np.arange(6).reshape(2, 3))
-    assert np.array_equal(vector.numpy(), np.arange(4))
+    for view_type, dtype, shape in (
+        (FloatSubMatrix, np.float32, (2, 3)),
+        (FloatSubVector, np.float32, (4,)),
+        (DoubleSubMatrix, np.float64, (2, 3)),
+        (DoubleSubVector, np.float64, (4,)),
+    ):
+        array = np.arange(np.prod(shape), dtype=dtype).reshape(shape)
+        expected = array.copy()
+        ref = weakref.ref(array)
+        view = view_type(array)
+        del array
+        gc.collect()
+        assert ref() is not None
+        assert np.array_equal(view.numpy(), expected)
+        del view
+        gc.collect()
+        assert ref() is None
 
 
 def test_sub_views_keep_their_matrix_alive():

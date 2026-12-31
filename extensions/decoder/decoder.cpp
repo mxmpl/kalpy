@@ -86,6 +86,43 @@ void pybind_decoder_decodable_mapped(py::module& m) {
   }
 }
 
+namespace {
+
+struct WeightedDecodables {
+  std::vector<std::pair<DecodableInterface*, BaseFloat> > pointers;
+  std::vector<py::object> owners;
+
+  explicit WeightedDecodables(const py::iterable &decodables) {
+    for (py::handle item : decodables) {
+      try {
+        auto pair = item.cast<std::pair<py::object, BaseFloat> >();
+        // Cast to a reference to refuse None
+        pointers.emplace_back(&pair.first.cast<DecodableInterface &>(), pair.second);
+        owners.push_back(std::move(pair.first));
+      } catch (const py::cast_error &) {
+        throw py::type_error("Expected pairs of a decodable and its weight");
+      }
+    }
+    if (pointers.empty())
+      throw py::value_error("Expected at least one decodable");
+  }
+};
+
+// DecodableSum or DecodableSumScaled that owns references to its decodables:
+// py::keep_alive would only keep the list that contains them.
+template <class Sum>
+class OwningDecodableSum : public Sum {
+ public:
+  template <class... Args>
+  explicit OwningDecodableSum(WeightedDecodables decodables, Args... args)
+      : Sum(decodables.pointers, args...), owners_(std::move(decodables.owners)) {}
+
+ private:
+  std::vector<py::object> owners_;
+};
+
+}  // namespace
+
 void pybind_decoder_decodable_sum(py::module& m) {
 
   {
@@ -101,9 +138,10 @@ void pybind_decoder_decodable_sum(py::module& m) {
                        py::arg("d2"),
                        py::arg("w2"),
                        py::keep_alive<1, 2>(), py::keep_alive<1, 4>())
-      .def(py::init<const std::vector<std::pair<DecodableInterface*, BaseFloat> > &>(),
-                       py::arg("decodables"),
-                       py::keep_alive<1, 2>());
+      .def(py::init([](const py::iterable &decodables) -> DecodableSum* {
+                         return new OwningDecodableSum<DecodableSum>(WeightedDecodables(decodables));
+                       }),
+                       py::arg("decodables"));
   }
   {
     using PyClass = DecodableSumScaled;
@@ -120,11 +158,12 @@ void pybind_decoder_decodable_sum(py::module& m) {
                        py::arg("w2"),
                        py::arg("scale"),
                        py::keep_alive<1, 2>(), py::keep_alive<1, 4>())
-      .def(py::init<const std::vector<std::pair<DecodableInterface*, BaseFloat> > &,
-                     BaseFloat  >(),
+      .def(py::init([](const py::iterable &decodables, BaseFloat scale) -> DecodableSumScaled* {
+                         return new OwningDecodableSum<DecodableSumScaled>(
+                             WeightedDecodables(decodables), scale);
+                       }),
                        py::arg("decodables"),
-                       py::arg("scale"),
-                       py::keep_alive<1, 2>());
+                       py::arg("scale"));
   }
 }
 
@@ -985,7 +1024,8 @@ void pybind_decoder_lattice_incremental_decoder(py::module& m) {
           py::arg("fst"),
           py::arg("trans_model"),
           py::arg("config"),
-          py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
+          // Part of the decoder refers to config, not to the decoder's copy of it
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
           // The decoder deletes fst: give it its own copy
           .def(py::init([](const LatticeIncrementalDecoderConfig &config, const fst::StdFst &fst,
                            const TransitionInformation &trans_model) {
@@ -994,7 +1034,7 @@ void pybind_decoder_lattice_incremental_decoder(py::module& m) {
           py::arg("config"),
           py::arg("fst"),
           py::arg("trans_model"),
-          py::keep_alive<1, 4>())
+          py::keep_alive<1, 2>(), py::keep_alive<1, 4>())
       .def("SetOptions",
         &PyClass::SetOptions,
           py::arg("config"))
@@ -1124,7 +1164,7 @@ void pybind_decoder_lattice_incremental_online_decoder(py::module& m) {
           py::arg("fst"),
           py::arg("trans_model"),
           py::arg("config"),
-          py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
+          py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
           // The decoder deletes fst: give it its own copy
           .def(py::init([](const LatticeIncrementalDecoderConfig &config, const fst::StdFst &fst,
                            const TransitionInformation &trans_model) {
@@ -1133,7 +1173,7 @@ void pybind_decoder_lattice_incremental_online_decoder(py::module& m) {
           py::arg("config"),
           py::arg("fst"),
           py::arg("trans_model"),
-          py::keep_alive<1, 4>())
+          py::keep_alive<1, 2>(), py::keep_alive<1, 4>())
       .def("GetBestPath",
            [](const PyClass& decoder,
               bool use_final_probs = true) -> std::pair<bool, Lattice> {
@@ -1731,9 +1771,10 @@ void pybind_training_graph_compiler(py::module &m) {
       "TrainingGraphCompiler")
         // The compiler modifies and deletes lex_fst: give it its own copy
         .def(py::init([](const TransitionModel &trans_model, const ContextDependency &ctx_dep,
-                const fst::VectorFst<fst::StdArc> &lex_fst, const std::vector<int32> &disambig_syms,
+                const fst::VectorFst<fst::StdArc> *lex_fst, const std::vector<int32> &disambig_syms,
                 const TrainingGraphCompilerOptions &opts){
-                    return new TrainingGraphCompiler(trans_model, ctx_dep, lex_fst.Copy(),
+                    return new TrainingGraphCompiler(trans_model, ctx_dep,
+                                                     lex_fst ? lex_fst->Copy() : nullptr,
                                                      disambig_syms, opts);
           }),
                        py::arg("trans_model"),

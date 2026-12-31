@@ -212,7 +212,8 @@ void pybind_lm_kaldi_rnnlm(py::module &m) {
         m, "RnnlmDeterministicFst");
     rnnlm_deterministic_fst.def(py::init<int32, KaldiRnnlmWrapper *>(),
         py::arg("max_ngram_order"),
-        py::arg("rnnlm"))
+        py::arg("rnnlm"),
+        py::keep_alive<1, 3>())
       .def("Start",
         &PyClass::Start)
       .def("Final",

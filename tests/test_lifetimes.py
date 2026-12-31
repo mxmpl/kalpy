@@ -59,6 +59,14 @@ KEPT_ALIVE = {
         lambda d1, d2: decoder.DecodableSum([(d1, 0.5), (d2, 0.5)]),
         [_likelihoods, _likelihoods],
     ),
+    "DecodableSumScaled": (
+        lambda d1, d2: decoder.DecodableSumScaled(d1, 0.5, d2, 0.5, 2.0),
+        [_likelihoods, _likelihoods],
+    ),
+    "DecodableSumScaled list": (
+        lambda d1, d2: decoder.DecodableSumScaled([(d1, 0.5), (d2, 0.5)], 2.0),
+        [_likelihoods, _likelihoods],
+    ),
     "LatticeFasterDecoder": (
         lambda f: decoder.LatticeFasterDecoder(f, decoder.LatticeFasterDecoderConfig()),
         [_fst],
@@ -127,6 +135,44 @@ def test_gmm_decodable(mono_model_path, construct):
     gc.collect()
     assert all(ref() is not None for ref in refs)
     assert decodable.LogLikelihood(3, 1) == expected
+
+
+@pytest.mark.parametrize(
+    "construct, scale",
+    [
+        (decoder.DecodableSum, 1.0),
+        (lambda decodables: decoder.DecodableSumScaled(decodables, 2.0), 2.0),
+    ],
+    ids=["DecodableSum", "DecodableSumScaled"],
+)
+def test_decodable_sum_keeps_its_items_alive(construct, scale):
+    expected = scale * (0.5 + 0.25) * _likelihoods().LogLikelihood(3, 1)
+    refs = []
+
+    def items():
+        for weight in (0.5, 0.25):
+            decodable = _likelihoods()
+            refs.append(weakref.ref(decodable))
+            yield decodable, weight
+
+    # the list is modified after the construction, the generator owns nothing
+    decodables = list(items())
+    sums = [construct(decodables), construct(items())]
+    decodables.clear()
+    gc.collect()
+    assert len(refs) == 4 and all(ref() is not None for ref in refs)
+    for decodable in sums:
+        assert decodable.LogLikelihood(3, 1) == pytest.approx(expected)
+    del decodable
+    sums.clear()
+    gc.collect()
+    assert all(ref() is None for ref in refs)
+
+    with pytest.raises(ValueError):
+        construct([])
+    for invalid in ([(None, 1.0)], [_likelihoods()], [("a", 1.0)]):
+        with pytest.raises(TypeError):
+            construct(invalid)
 
 
 def _decoder():
@@ -257,6 +303,22 @@ def test_decoders_copy_their_fst(mono_model_path):
     _delete_and_check(objects, fst)
 
 
+@pytest.mark.parametrize(
+    "decoder_type", [decoder.LatticeIncrementalDecoder, decoder.LatticeIncrementalOnlineDecoder]
+)
+def test_incremental_decoders_keep_their_config_alive(mono_model_path, decoder_type):
+    """They copy their config, but their determinizer refers to the original"""
+
+    def arguments():
+        transition_model, _ = read_gmm_model(mono_model_path)
+        return [decoder.LatticeIncrementalDecoderConfig(), transition_model]
+
+    _check_kept_alive(lambda config, model: decoder_type(config, _fst(), model), arguments())
+    _check_kept_alive(
+        lambda fst, config, model: decoder_type(fst, model, config), [_fst(), *arguments()]
+    )
+
+
 def test_training_graph_compiler_copies_its_fst(mono_model_path, mono_tree_path):
     transition_model, _ = read_gmm_model(mono_model_path)
     fst = _numbered_fst()
@@ -268,6 +330,23 @@ def test_training_graph_compiler_copies_its_fst(mono_model_path, mono_tree_path)
         for _ in range(2)
     ]
     _delete_and_check(objects, fst)
+
+
+def test_training_graph_compiler_without_lexicon(mono_model_path, mono_tree_path):
+    """Without a lexicon FST, the compiler can still use an external LG"""
+    transition_model, _ = read_gmm_model(mono_model_path)
+    phone_fst = fstext.VectorFst.from_string(_epsilon_fst().write_to_string())
+    options = decoder.TrainingGraphCompilerOptions()
+    graphs = []
+    for lexicon_fst in (None, _numbered_fst()):
+        compiler = decoder.TrainingGraphCompiler(
+            transition_model, read_tree(mono_tree_path), lexicon_fst, [], options
+        )
+        graphs.append(compiler.CompileGraphFromLG(phone_fst))
+        del compiler
+        gc.collect()
+    assert graphs[0].NumStates() > 0
+    assert graphs[0].write_to_string() == graphs[1].write_to_string()
 
 
 def test_gmm_decodable_copies_its_features(mono_model_path):
@@ -295,6 +374,53 @@ def test_context_dependency_copies_its_map(tmp_path):
     assert trees[0].NumPdfs() == 6
     del trees, event_map
     gc.collect()
+
+
+def _write_rnnlm(path):
+    """Smallest model that Kaldi can read: 2 words, 1 class, 1 hidden unit, and zero weights"""
+    header = {
+        "version": 10,
+        "file format": 0,
+        "training data file": "none",
+        "validation data file": "none",
+        "last probability of validation data": 0,
+        "number of finished iterations": 0,
+        "current position in training data": 0,
+        "current probability of training data": 0,
+        "save after processing # words": 0,
+        "# of training words": 2,
+        "input layer size": 3,
+        "hidden layer size": 1,
+        "compression layer size": 0,
+        "output layer size": 3,
+        "direct connections": 0,
+        "direct order": 0,
+        "bptt": 0,
+        "bptt block": 0,
+        "vocabulary size": 2,
+        "class size": 1,
+        "old classes": 0,
+        "independent sentences mode": 0,
+        "starting learning rate": 0.1,
+        "current learning rate": 0.1,
+        "learning rate decrease": 0,
+    }
+    lines = [f"{key}: {value}" for key, value in header.items()]
+    lines += ["Vocabulary:", "0 1 </s> 0", "1 1 a 0", "Hidden layer activation:", "0"]
+    lines += ["Weights 0->1:", "0 0 0", "Weights 1->2:", "0 0 0", "Direct connections:", ""]
+    path.write_text("\n".join(lines))
+
+
+def test_rnnlm_fst_keeps_its_model_alive(tmp_path):
+    _write_rnnlm(tmp_path / "rnnlm")
+    (tmp_path / "words.txt").write_text("<eps> 0\na 1\n")
+    model = lm.KaldiRnnlmWrapper(
+        lm.KaldiRnnlmWrapperOpts(), "", str(tmp_path / "words.txt"), str(tmp_path / "rnnlm")
+    )
+    assert model.GetHiddenLayerSize() == 1
+    arguments = [model]
+    del model
+    _check_kept_alive(lambda model: lm.RnnlmDeterministicFst(3, model), arguments)
 
 
 def test_arpa_compiler_fst():
