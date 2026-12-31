@@ -5,18 +5,16 @@ This PR binds Kaldi's `feat/mel-computations.h` in `_kalpy.feat`. It only adds b
 
 - `MelBanks`: the constructors, `Compute`, `NumBins`, `GetCenterFreqs`, `GetBins`, and the static methods `MelScale`, `InverseMelScale`, `VtlnWarpFreq` and `VtlnWarpMelFreq`. `GetCenterFreqs` and `GetBins` return copies.
 - `GetEqualLoudnessVector`, `ComputeLifterCoeffs` and `ComputeLpc` fill their output argument, as in Kaldi.
-- `lpc2cepstrum` returns the cepstrum as a new vector. `Lpc2Cepstrum` works on raw pointers, hence the different name.
+- `lpc2cepstrum` returns the cepstrum as a new vector. It is in lowercase like `compute_deltas` or `splice_frames`, which also return their result.
+
+`Lpc2Cepstrum` and `Durbin` work on raw pointers and are not bound as is: use `lpc2cepstrum` and `ComputeLpc`.
 
 ### Errors
 
-Kaldi checks many of its arguments with `KALDI_ASSERT`, which aborts the Python process.
-The bindings check them first and raise a `ValueError`:
+`Compute`, `ComputeLpc` and `lpc2cepstrum` raise a `ValueError` on wrong dimensions.
+Kaldi only checks dimensions with `KALDI_ASSERT`, if at all. It is compiled out of release builds such as conda-forge's, where wrong dimensions would access memory out of bounds.
 
-- `MelBanks`: odd or zero padded window size, and empty mel bins (`num_bins` too large). To find the empty bins, `check_mel_banks` follows the same steps as Kaldi's constructor.
-- `VtlnWarpFreq` and `VtlnWarpMelFreq`: VTLN cutoffs outside of the frequency range.
-- `Compute`, `ComputeLpc` and `lpc2cepstrum`: wrong dimensions.
-
-Where Kaldi already raises an error (fewer than 3 bins, bad `low_freq`/`high_freq` or VTLN options), it is left as is and is a `RuntimeError` in Python.
+The other arguments are not checked by the bindings. Errors raised by Kaldi itself (fewer than 3 bins, bad `low_freq`/`high_freq` or VTLN options) are a `RuntimeError` in Python. As with `Fbank` or `Mfcc`, a `num_bins` too large for the window size is not detected in release builds.
 
 ### Tests
 
